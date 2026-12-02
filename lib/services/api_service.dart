@@ -254,6 +254,11 @@ class ApiService {
         if (avatar != null) 'avatar': avatar,
       });
 
+  // ------ POST /api/auth/save-mobile ------ //
+  Future<Map<String, dynamic>> saveMobile(String mobile, {bool isWhatsapp = true}) =>
+      _request('/auth/save-mobile',
+          method: 'POST', body: {'mobile': mobile, 'isWhatsapp': isWhatsapp});
+
   // ------ POST /api/auth/apply-referral ------ //
   Future<Map<String, dynamic>> applyReferralCode(String referralCode) =>
       _request('/auth/apply-referral',
@@ -750,6 +755,8 @@ class ApiService {
   Future<Map<String, dynamic>> getMyRating() => _request('/ratings/mine');
 
   // ---------------- Admin ----------------
+  // ------ GET /api/admin/ratings ------ //
+  Future<Map<String, dynamic>> adminRatings() => _request('/admin/ratings');
   // ------ GET /api/admin/dashboard ------ //
   Future<Map<String, dynamic>> adminDashboard() => _request('/admin/dashboard');
   // ------ GET /api/admin/payments ------ //
@@ -785,11 +792,15 @@ class ApiService {
   // ---------------- Gift Codes ----------------
   // ------ POST /api/admin/gift-codes ------ //
   Future<Map<String, dynamic>> adminCreateGiftCode(
-          {String? code, required int diamondValue, String? label}) =>
+          {String? code,
+          required int diamondValue,
+          String? label,
+          DateTime? expiresAt}) =>
       _request('/admin/gift-codes', method: 'POST', body: {
         if (code != null) 'code': code,
         'diamondValue': diamondValue,
         if (label != null) 'label': label,
+        if (expiresAt != null) 'expiresAt': expiresAt.toUtc().toIso8601String(),
       });
   // ------ GET /api/admin/gift-codes ------ //
   Future<Map<String, dynamic>> adminListGiftCodes() =>

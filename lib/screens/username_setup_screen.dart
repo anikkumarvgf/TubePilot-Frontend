@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/language_provider.dart';
 import '../services/auth_provider.dart';
@@ -19,6 +20,8 @@ class UsernameSetupScreen extends StatefulWidget {
 
 class _UsernameSetupScreenState extends State<UsernameSetupScreen> {
   final _usernameCtrl = TextEditingController();
+  final _mobileCtrl = TextEditingController();
+  bool _isWhatsapp = true;
   String _language = 'English';
   bool _loading = false;
 
@@ -43,6 +46,7 @@ class _UsernameSetupScreenState extends State<UsernameSetupScreen> {
   @override
   void dispose() {
     _usernameCtrl.dispose();
+    _mobileCtrl.dispose();
     super.dispose();
   }
 
@@ -116,8 +120,19 @@ class _UsernameSetupScreenState extends State<UsernameSetupScreen> {
       showToast(context, context.tr('username_min_length_error'), isError: true);
       return;
     }
+    final mobileRaw = _mobileCtrl.text.trim();
+    final digits = mobileRaw.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length < 7 || digits.length > 15) {
+      showToast(context, 'Enter a valid mobile number', isError: true);
+      return;
+    }
+    if (!_isWhatsapp) {
+      showToast(context, 'Please tick "This is my WhatsApp number"', isError: true);
+      return;
+    }
     setState(() => _loading = true);
     try {
+      await ApiService.instance.saveMobile(mobileRaw, isWhatsapp: _isWhatsapp);
       await context.read<AuthProvider>().setupUsername(username: username, language: _language);
       if (!mounted) return;
       // Rs1 screen opens FIRST, before the dashboard is ever visible.
@@ -184,7 +199,39 @@ class _UsernameSetupScreenState extends State<UsernameSetupScreen> {
                   onTap: _openLanguageSheet,
                   prefixIcon: const Icon(Icons.language_rounded, size: 18, color: AppColors.purple),
                 ),
-                const SizedBox(height: 30),
+                const SizedBox(height: 16),
+                Text('Mobile number',
+                    style: TextStyle(color: context.surfaces.textDim, fontSize: 13)),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _mobileCtrl,
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ \-]'))],
+                  maxLength: 18,
+                  decoration: const InputDecoration(
+                      hintText: '+91 98765 43210',
+                      counterText: '',
+                      prefixIcon: Icon(Icons.phone_rounded, size: 18)),
+                ),
+                const SizedBox(height: 4),
+                Text('WhatsApp number',
+                    style: TextStyle(color: context.surfaces.textDim, fontSize: 11.5)),
+                const SizedBox(height: 2),
+                InkWell(
+                  onTap: () => setState(() => _isWhatsapp = !_isWhatsapp),
+                  child: Row(children: [
+                    Checkbox(
+                      value: _isWhatsapp,
+                      activeColor: AppColors.purple,
+                      visualDensity: VisualDensity.compact,
+                      onChanged: (v) => setState(() => _isWhatsapp = v ?? false),
+                    ),
+                    const Expanded(
+                        child: Text('This is my WhatsApp number',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+                  ]),
+                ),
+                const SizedBox(height: 22),
                 GradientButton(label: context.tr('continue_btn'), loading: _loading, onPressed: _save),
               ],
             ),

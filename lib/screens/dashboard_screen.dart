@@ -1372,6 +1372,7 @@ Future<bool> showIdeaPopup(BuildContext context, {String? channelNiche}) async {
   await showDialog(
     context: context,
     barrierDismissible: false,
+    barrierColor: Colors.transparent, // no dim, no blur (as before)
     builder: (_) => _IdeaPopupDialog(ideas: ideas.take(3).toList()),
   );
   return true;
@@ -1547,9 +1548,7 @@ class _IdeaPopupDialogState extends State<_IdeaPopupDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-      child: AppPopupShell(
+    return AppPopupShell(
         onClose: () => Navigator.of(context).pop(),
         padding: const EdgeInsets.fromLTRB(20, 26, 20, 14),
         child: Stack(
@@ -1644,8 +1643,7 @@ class _IdeaPopupDialogState extends State<_IdeaPopupDialog> {
             ..._flyingEmojis.map(_buildFlyingEmoji),
           ],
         ),
-      ),
-    );
+      );
   }
 }
 

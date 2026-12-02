@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
@@ -24,7 +25,8 @@ class _AdminScreenState extends State<AdminScreen>
     'Approved',
     'Rejected',
     'Users',
-    'Gift Codes'
+    'Gift Codes',
+    'Ratings'
   ];
   final tabIcons = const [
     Icons.hourglass_top_rounded,
@@ -32,6 +34,7 @@ class _AdminScreenState extends State<AdminScreen>
     Icons.cancel_outlined,
     Icons.people_alt_outlined,
     Icons.card_giftcard_rounded,
+    Icons.star_rounded,
   ];
 
   // Per-status cache so tabs never show each other's stale data and each
@@ -60,6 +63,9 @@ class _AdminScreenState extends State<AdminScreen>
       if (tabLabels[_tabController.index] == 'Gift Codes') {
         _loadGiftCodes();
       }
+      if (tabLabels[_tabController.index] == 'Ratings') {
+        _loadRatings();
+      }
       setState(() {});
     });
     _loadAll();
@@ -70,6 +76,7 @@ class _AdminScreenState extends State<AdminScreen>
     _tabController.dispose();
     _searchCtrl.dispose();
     _giftCodeCtrl.dispose();
+    _giftDiamondCtrl.dispose();
     super.dispose();
   }
 
@@ -120,12 +127,162 @@ class _AdminScreenState extends State<AdminScreen>
     }
   }
 
+  // ---------------- Ratings tab ----------------
+  List<dynamic> ratings = [];
+  Map<String, dynamic> ratingSummary = {};
+  bool ratingsLoading = false;
+  bool ratingsLoaded = false;
+
+  Future<void> _loadRatings() async {
+    setState(() => ratingsLoading = true);
+    try {
+      final res = await ApiService.instance.adminRatings();
+      setState(() {
+        ratings = res['ratings'] ?? [];
+        ratingSummary = {
+          'count': res['count'] ?? 0,
+          'average': res['average'] ?? 0,
+          'breakdown': res['breakdown'] ?? {},
+        };
+        ratingsLoaded = true;
+      });
+    } catch (e) {
+      if (mounted) showApiError(context, e);
+    } finally {
+      if (mounted) setState(() => ratingsLoading = false);
+    }
+  }
+
+  Widget _buildRatingsTab() {
+    if (!ratingsLoaded && !ratingsLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadRatings());
+    }
+    final breakdown = (ratingSummary['breakdown'] is Map) ? ratingSummary['breakdown'] as Map : {};
+    return RefreshIndicator(
+      color: AppColors.purple,
+      onRefresh: _loadRatings,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: context.surfaces.card2,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: context.surfaces.border),
+            ),
+            child: Row(children: [
+              Column(children: [
+                Text('${ratingSummary['average'] ?? 0}',
+                    style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+                const Icon(Icons.star_rounded, color: Color(0xFFFFB400), size: 20),
+                Text('${ratingSummary['count'] ?? 0} ratings',
+                    style: TextStyle(color: context.surfaces.textDim, fontSize: 11.5)),
+              ]),
+              const SizedBox(width: 20),
+              Expanded(
+                child: Column(
+                  children: [5, 4, 3, 2, 1].map((s) {
+                    final n = (breakdown['$s'] ?? 0) as num;
+                    final total = ((ratingSummary['count'] ?? 0) as num).toDouble();
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(children: [
+                        Text('$s', style: const TextStyle(fontSize: 11.5)),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: total == 0 ? 0 : n / total,
+                              minHeight: 6,
+                              color: const Color(0xFFFFB400),
+                              backgroundColor: context.surfaces.border,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        SizedBox(width: 24, child: Text('$n', style: const TextStyle(fontSize: 11.5))),
+                      ]),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          if (ratingsLoading && ratings.isEmpty)
+            const Padding(
+                padding: EdgeInsets.only(top: 40),
+                child: Center(child: CircularProgressIndicator(color: AppColors.purple)))
+          else if (ratings.isEmpty)
+            const EmptyView(message: 'No ratings yet', icon: Icons.star_outline_rounded)
+          else
+            ...ratings.map((r) {
+              final stars = (r['stars'] ?? 0) as num;
+              final text = (r['reviewText'] ?? '').toString();
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: context.surfaces.card2,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: context.surfaces.border),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    ...List.generate(
+                        5,
+                        (i) => Icon(i < stars ? Icons.star_rounded : Icons.star_outline_rounded,
+                            size: 18, color: const Color(0xFFFFB400))),
+                    const Spacer(),
+                    Text(formatDateTime(r['createdAt']),
+                        style: TextStyle(color: context.surfaces.textDim, fontSize: 11)),
+                  ]),
+                  if (text.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    SelectableText(text, style: const TextStyle(fontSize: 13)),
+                  ],
+                  const SizedBox(height: 10),
+                  _userInfoBlock(r['user'] ?? {'email': r['email']}),
+                ]),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
   // ---------------- Gift Codes tab ----------------
   List<dynamic> giftCodes = [];
   bool giftCodesLoading = false;
   bool creatingGiftCode = false;
   final _giftCodeCtrl = TextEditingController(); // optional custom code text
-  int _newGiftCodeValue = 2;
+  final _giftDiamondCtrl = TextEditingController(text: '10');
+  DateTime? _giftExpiry; // null = never expires
+
+  Future<void> _pickGiftExpiry() async {
+    final now = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _giftExpiry ?? now.add(const Duration(days: 1)),
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 3650)),
+    );
+    if (d == null || !mounted) return;
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_giftExpiry ?? now.add(const Duration(hours: 1))),
+    );
+    if (t == null || !mounted) return;
+    setState(() => _giftExpiry = DateTime(d.year, d.month, d.day, t.hour, t.minute));
+  }
+
+  String _fmtExpiry(DateTime d) {
+    final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    final m = d.minute.toString().padLeft(2, '0');
+    return '${d.day}/${d.month}/${d.year}  $h:$m ${d.hour >= 12 ? 'PM' : 'AM'}';
+  }
 
   Future<void> _loadGiftCodes() async {
     setState(() => giftCodesLoading = true);
@@ -140,15 +297,26 @@ class _AdminScreenState extends State<AdminScreen>
   }
 
   Future<void> _createGiftCode() async {
+    final diamonds = int.tryParse(_giftDiamondCtrl.text.trim()) ?? 0;
+    if (diamonds < 1) {
+      showToast(context, 'Enter diamonds (1 or more)', isError: true);
+      return;
+    }
+    if (_giftExpiry != null && _giftExpiry!.isBefore(DateTime.now())) {
+      showToast(context, 'Expiry must be in the future', isError: true);
+      return;
+    }
     setState(() => creatingGiftCode = true);
     try {
       final res = await ApiService.instance.adminCreateGiftCode(
         code: _giftCodeCtrl.text.trim().isEmpty
             ? null
             : _giftCodeCtrl.text.trim(),
-        diamondValue: _newGiftCodeValue,
+        diamondValue: diamonds,
+        expiresAt: _giftExpiry,
       );
       _giftCodeCtrl.clear();
+      _giftExpiry = null;
       if (mounted) {
         showToast(context, 'Gift code "${res['giftCode']['code']}" created',
             isSuccess: true);
@@ -297,6 +465,70 @@ class _AdminScreenState extends State<AdminScreen>
     }
   }
 
+  // Gmail, username, mobile (WhatsApp), YouTube handle + logo. Real saved data only -
+  // anything the user has not provided yet is simply not shown.
+  Widget _userInfoBlock(dynamic u) {
+    if (u is! Map) return const SizedBox.shrink();
+    final ch = (u['youtubeChannel'] is Map) ? u['youtubeChannel'] as Map : null;
+    final logo = (ch?['thumbnail'] ?? '').toString();
+    final title = (ch?['channelTitle'] ?? '').toString();
+    var handle = (ch?['customUrl'] ?? '').toString();
+    if (handle.isNotEmpty && !handle.startsWith('@')) handle = '@$handle';
+    final channelId = (ch?['channelId'] ?? '').toString();
+    final mobile = (u['mobile'] ?? '').toString();
+    final wa = u['mobileIsWhatsapp'] == true;
+
+    Widget line(IconData icon, String text) => Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Row(children: [
+            Icon(icon, size: 13, color: context.surfaces.textDim),
+            const SizedBox(width: 6),
+            Expanded(
+                child: SelectableText(text,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+          ]),
+        );
+
+    final rows = <Widget>[
+      if ((u['email'] ?? '').toString().isNotEmpty) line(Icons.mail_outline_rounded, u['email'].toString()),
+      if ((u['username'] ?? '').toString().isNotEmpty) line(Icons.alternate_email_rounded, u['username'].toString()),
+      if (mobile.isNotEmpty) line(Icons.phone_rounded, wa ? '$mobile  (WhatsApp)' : mobile),
+      if (handle.isNotEmpty)
+        line(Icons.smart_display_outlined, handle)
+      else if (title.isNotEmpty)
+        line(Icons.smart_display_outlined, title)
+      else if (channelId.isNotEmpty)
+        line(Icons.smart_display_outlined, channelId),
+    ];
+    if (rows.isEmpty && logo.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          borderRadius: BorderRadius.circular(10)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (logo.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: ClipOval(
+                child: Image.network(logo,
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox(
+                        width: 40, height: 40, child: Icon(Icons.smart_display_outlined))),
+              ),
+            ),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows)),
+        ],
+      ),
+    );
+  }
+
   (Color, String) _statusBadge(String status) {
     switch (status) {
       case 'approved':
@@ -383,6 +615,7 @@ class _AdminScreenState extends State<AdminScreen>
                 _buildPaymentsList('rejected'),
                 _buildUsersTab(),
                 _buildGiftCodesTab(),
+                _buildRatingsTab(),
               ],
             ),
     );
@@ -614,21 +847,29 @@ class _AdminScreenState extends State<AdminScreen>
                   Text('₹${t['amountINR']}',
                       style: const TextStyle(
                           fontWeight: FontWeight.w800, fontSize: 15)),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('${t['diamondPackage']}',
-                          style: TextStyle(
-                              color: context.surfaces.textDim, fontSize: 11.5)),
-                      const SizedBox(width: 2),
-                      const Text('💎', style: TextStyle(fontSize: 11)),
-                    ],
-                  ),
+                  if (t['diamondPackage'] != null)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('${t['diamondPackage']}',
+                            style: TextStyle(
+                                color: context.surfaces.textDim,
+                                fontSize: 11.5)),
+                        const SizedBox(width: 2),
+                        const Text('💎', style: TextStyle(fontSize: 11)),
+                      ],
+                    )
+                  else
+                    Text('Subscription',
+                        style: TextStyle(
+                            color: context.surfaces.textDim, fontSize: 11.5)),
                 ],
               ),
             ],
           ),
           const SizedBox(height: 12),
+          _userInfoBlock(t['user']),
+          const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
@@ -887,6 +1128,8 @@ class _AdminScreenState extends State<AdminScreen>
                                     ],
                                   ),
                                   const SizedBox(height: 12),
+                                  _userInfoBlock(u),
+                                  const SizedBox(height: 12),
                                   Row(children: [
                                     Expanded(
                                       child: OutlinedButton.icon(
@@ -1009,32 +1252,34 @@ class _AdminScreenState extends State<AdminScreen>
                           'Custom code (optional — leave blank to auto-generate)'),
                 ),
                 const SizedBox(height: 12),
+                TextField(
+                  controller: _giftDiamondCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                      labelText: 'Diamonds (any amount)',
+                      hintText: 'e.g. 50',
+                      prefixIcon: Icon(Icons.diamond_outlined, size: 18)),
+                ),
+                const SizedBox(height: 12),
                 Row(children: [
-                  Text('Diamond value:',
-                      style: TextStyle(
-                          color: context.surfaces.textDim,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600)),
-                  const SizedBox(width: 10),
-                  ChoiceChip(
-                    label: const Text('2 💎'),
-                    selected: _newGiftCodeValue == 2,
-                    onSelected: (_) => setState(() => _newGiftCodeValue = 2),
-                    selectedColor: AppColors.purple,
-                    labelStyle: TextStyle(
-                        color: _newGiftCodeValue == 2 ? Colors.white : null,
-                        fontWeight: FontWeight.w700),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _pickGiftExpiry,
+                      icon: const Icon(Icons.event_rounded, size: 16),
+                      label: Text(
+                          _giftExpiry == null
+                              ? 'Expiry: never (tap to set)'
+                              : 'Expires: ${_fmtExpiry(_giftExpiry!)}',
+                          style: const TextStyle(fontSize: 12.5)),
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('3 💎'),
-                    selected: _newGiftCodeValue == 3,
-                    onSelected: (_) => setState(() => _newGiftCodeValue = 3),
-                    selectedColor: AppColors.purple,
-                    labelStyle: TextStyle(
-                        color: _newGiftCodeValue == 3 ? Colors.white : null,
-                        fontWeight: FontWeight.w700),
-                  ),
+                  if (_giftExpiry != null)
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      tooltip: 'No expiry',
+                      onPressed: () => setState(() => _giftExpiry = null),
+                    ),
                 ]),
                 const SizedBox(height: 14),
                 SizedBox(
@@ -1107,7 +1352,9 @@ class _AdminScreenState extends State<AdminScreen>
                                         ]),
                                         const SizedBox(height: 4),
                                         Text(
-                                            '$redemptions redemption${redemptions == 1 ? '' : 's'}',
+                                            '$redemptions redemption${redemptions == 1 ? '' : 's'}'
+                                            '${g['expiresAt'] != null ? '  •  ' : ''}'
+                                            '${g['expiresAt'] != null ? (DateTime.tryParse(g['expiresAt'].toString())?.isBefore(DateTime.now().toUtc()) == true ? 'Expired' : 'Expires ${_fmtExpiry(DateTime.parse(g['expiresAt'].toString()).toLocal())}') : ''}',
                                             style: TextStyle(
                                                 color: context.surfaces.textDim,
                                                 fontSize: 11.5)),

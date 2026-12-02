@@ -173,7 +173,7 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
       setState(() {
         // replace the previous "videos" bubble so it shows one growing list
         _msgs.removeWhere((m) => m.card is _VideosBubble);
-        _msgs.add(_Msg(user: true, card: _VideosBubble(list)));
+        _msgs.add(_Msg(user: true, card: _VideosBubble(list, onRemove: _removeVideo)));
       });
       _scrollEnd();
       if (fresh && _stage == _Stage.idle) {
@@ -186,6 +186,26 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
     } catch (e) {
       _ai('Video nahi chun paya: ${_err(e)}');
     }
+  }
+
+  // the x on a video in the bubble (only before the descriptions are being collected)
+  void _removeVideo(int i) {
+    if (_stage == _Stage.busy || i < 0 || i >= _videos.length) return;
+    if (_stage != _Stage.idle && !(_stage == _Stage.askHint && _hintIdx == 0)) {
+      _ai('Hint dene ke baad video hata nahi sakte. "cancel" likho ya naya video daalo.');
+      return;
+    }
+    setState(() {
+      _videos.removeAt(i);
+      final idx = _msgs.indexWhere((m) => m.card is _VideosBubble);
+      if (_videos.isEmpty) {
+        if (idx >= 0) _msgs.removeAt(idx);
+        _stage = _Stage.idle;
+      } else if (idx >= 0) {
+        _msgs[idx] = _Msg(user: true, card: _VideosBubble(List<_Vid>.from(_videos), onRemove: _removeVideo));
+      }
+    });
+    if (_videos.isEmpty) _ai('Video hata di. Nayi video daalo (＋).');
   }
 
   void _askHint() {
@@ -261,7 +281,35 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
       });
     } catch (e) {
       _removeMsg(typing);
-      _ai('Abhi AI se baat nahi ho pa rahi: ${_err(e)}');
+      // AI is down: simple commands still work from keywords
+      final local = _localIntent(lower);
+      if (local == 'seo') {
+        await _runSeo();
+        return;
+      }
+      if (local == 'competitor') {
+        final ref = _parseChannelRef(text);
+        if (ref == null) {
+          _awaitingHandle = true;
+          _ai('Competitor ka @handle ya channel link bhejo.');
+        } else {
+          await _runCompetitor(ref);
+        }
+        return;
+      }
+      if (local == 'live') {
+        _ai('Live stream ke liye Live screen kholta hoon.', actions: [
+          _Act('Live screen kholo', () {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LiveStreamScreen()));
+          }),
+        ]);
+        return;
+      }
+      if (local == 'upload') {
+        _ai('Video chuno 👇', actions: [_Act('Video daalo', _pickVideo)]);
+        return;
+      }
+      _ai('Abhi AI se baat nahi ho pa rahi (${_err(e)}). Video daalo, "channel SEO", "competitor" ya "live" likho.');
       return;
     }
     _removeMsg(typing);
@@ -312,6 +360,14 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
         return;
     }
     _ai(reply.isNotEmpty ? reply : 'Samajh nahi aaya. Video daalo, "channel SEO karo" ya "competitor analysis" bolo.');
+  }
+
+  String? _localIntent(String t) {
+    if (RegExp(r'\bseo\b|audit').hasMatch(t)) return 'seo';
+    if (t.contains('competitor') || t.contains('competition')) return 'competitor';
+    if (RegExp(r'\blive\b').hasMatch(t)) return 'live';
+    if (t.contains('upload') || t.contains('video')) return 'upload';
+    return null;
   }
 
   // ------------------------------------------------------------ upload flow
@@ -366,7 +422,18 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
     }
     _removeMsg(typing);
 
-    _addCard(_SetupCard(_videos.map((v) => v.title).toList()));
+    _setupAsked = false;
+    _addCard(_SetupCard(_videos.map((v) => v.title).toList(), onReview: _reviewAll, onSchedule: _afterSetup));
+    _stage = _videos.length == 1 ? _Stage.askThumb : _Stage.askTime;
+    if (_auto) _afterSetup(); // "bina approval": do not wait for the button
+  }
+
+  bool _setupAsked = false;
+
+  /// "Schedule videos" button (or auto mode): asks for the thumbnail (single video) and then the time.
+  void _afterSetup() {
+    if (_setupAsked || _videos.isEmpty) return;
+    _setupAsked = true;
     if (_videos.length == 1) {
       _stage = _Stage.askThumb;
       _ai('Thumbnail kaunsa lagana hai? Gallery se chuno, ya skip karo (YouTube video se khud bana dega).', actions: [
@@ -376,6 +443,47 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
     } else {
       _askTime();
     }
+  }
+
+  void _reviewAll() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.75,
+        maxChildSize: 0.95,
+        builder: (_, sc) => ListView(
+          controller: sc,
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+          children: [
+            const Text('Review all', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: UiColors.purple)),
+            const SizedBox(height: 12),
+            for (var i = 0; i < _videos.length; i++) ...[
+              Text('VIDEO ${(i + 1).toString().padLeft(2, '0')} • ${_videos[i].name}',
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: UiColors.purple)),
+              const SizedBox(height: 6),
+              if (_videos[i].title.isEmpty)
+                const Text('Title, description aur tags AI video dekh kar upload ke baad khud likhega.',
+                    style: TextStyle(color: UiColors.textDim))
+              else ...[
+                const Text('Title', style: TextStyle(fontWeight: FontWeight.w800)),
+                Text(_videos[i].title),
+                const SizedBox(height: 8),
+                const Text('Description', style: TextStyle(fontWeight: FontWeight.w800)),
+                Text(_videos[i].description),
+                const SizedBox(height: 8),
+                const Text('Tags', style: TextStyle(fontWeight: FontWeight.w800)),
+                Text(_videos[i].tags.replaceAll(',', ', ')),
+              ],
+              const Divider(height: 28),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _pickThumb() async {
@@ -681,29 +789,23 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
               child: Row(
                 children: [
-                  const _BotLogo(size: 38),
-                  const SizedBox(width: 10),
                   const Expanded(
-                    child: Text('TubePilot AI',
+                    child: Text('Tube Pilot',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: UiColors.purple)),
+                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: UiColors.purple)),
                   ),
-                  IconButton(
-                    tooltip: 'Dashboard',
-                    onPressed: widget.onBack,
-                    icon: const Icon(Icons.dashboard_outlined, color: UiColors.purple),
-                  ),
+                  _userAvatar(radius: 18),
                 ],
               ),
             ),
             Expanded(
               child: ListView.builder(
                 controller: _scroll,
-                padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
                 itemCount: _msgs.length,
                 itemBuilder: (_, i) => _bubble(_msgs[i], isLast: i == _msgs.length - 1),
               ),
@@ -718,38 +820,50 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
   Widget _bubble(_Msg m, {required bool isLast}) {
     if (m.typing) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 6),
-        child: Align(alignment: Alignment.centerLeft, child: _BotLogo(size: 30, active: true)),
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Align(alignment: Alignment.centerLeft, child: _BotLogo(size: 32, active: true)),
       );
     }
     final isUser = m.user;
-    final bubbleCard = m.card != null;
-    final content = m.card ??
-        Container(
-          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          decoration: BoxDecoration(
-            color: isUser ? const Color(0xFFEFE6F3) : Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: isUser ? null : Border.all(color: UiColors.cardBorder),
-          ),
-          child: Text(m.text ?? '', style: const TextStyle(fontSize: 14.5, height: 1.35, color: UiColors.inkBlack)),
-        );
+    final maxW = MediaQuery.of(context).size.width;
+    // plain text bubble (same look as the design: user = light plum, bot = white with border)
+    Widget? bubble;
+    if (m.card == null) {
+      bubble = Container(
+        constraints: BoxConstraints(maxWidth: maxW * 0.76),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        decoration: BoxDecoration(
+          color: isUser ? const Color(0xFFEFE7F3) : Colors.white,
+          borderRadius: BorderRadius.circular(isUser ? 20 : 16),
+          border: isUser ? null : Border.all(color: UiColors.cardBorder),
+        ),
+        child: Text(m.text ?? '', style: const TextStyle(fontSize: 14.5, height: 1.4, color: UiColors.inkBlack)),
+      );
+    }
+    final Widget row;
+    if (m.card != null && !isUser) {
+      row = m.card!; // full-width cards (Setup ready, SEO report, competitor)
+    } else if (isUser) {
+      row = Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [Flexible(child: bubble ?? m.card!), const SizedBox(width: 10), _userAvatar()],
+      );
+    } else {
+      row = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [_aiAvatar(), const SizedBox(width: 10), Flexible(child: bubble!)],
+      );
+    }
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 7),
       child: Column(
-        crossAxisAlignment: isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (bubbleCard && !isUser) content else Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: isUser
-                ? [Flexible(child: content), const SizedBox(width: 8), _userAvatar()]
-                : [_aiAvatar(), const SizedBox(width: 8), Flexible(child: content)],
-          ),
+          row,
           if (isLast && m.actions.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: EdgeInsets.only(top: 10, left: isUser ? 0 : 40),
               child: Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -768,34 +882,35 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
     );
   }
 
-  Widget _aiAvatar() => const _BotLogo(size: 30);
+  Widget _aiAvatar() => const _BotLogo(size: 32);
 
   // The user's profile letter (first letter of the name).
-  Widget _userAvatar() {
+  Widget _userAvatar({double radius = 16}) {
     final user = context.read<AuthProvider>().user ?? {};
     final name = (user['username'] ?? user['name'] ?? '').toString().trim();
     final letter = name.isEmpty ? 'U' : name.substring(0, 1).toUpperCase();
     return CircleAvatar(
-      radius: 15,
+      radius: radius,
       backgroundColor: UiColors.purple,
-      child: Text(letter, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+      child: Text(letter, style: TextStyle(color: Colors.white, fontSize: radius * 0.85, fontWeight: FontWeight.w800)),
     );
   }
 
   Widget _inputBar() {
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      margin: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+      padding: const EdgeInsets.fromLTRB(10, 7, 8, 7),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: UiColors.cardBorder),
+        borderRadius: BorderRadius.circular(34),
+        border: Border.all(color: const Color(0xFFD9D2DD)),
+        boxShadow: const [BoxShadow(color: Color(0x0F4A1A52), blurRadius: 12, offset: Offset(0, 4))],
       ),
       child: Row(
         children: [
           IconButton(
             onPressed: _stage == _Stage.busy ? null : _pickVideo,
-            icon: const Icon(Icons.add, color: UiColors.purple),
+            icon: const Icon(Icons.add, color: UiColors.purple, size: 28),
           ),
           Expanded(
             child: TextField(
@@ -804,16 +919,27 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
               maxLines: 4,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => _send(),
-              decoration: const InputDecoration(hintText: 'Yahan likho...', border: InputBorder.none),
+              style: const TextStyle(fontSize: 16),
+              decoration: const InputDecoration(
+                hintText: 'Yahan likho...',
+                hintStyle: TextStyle(color: Color(0xFF8E8A96)),
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(vertical: 10),
+              ),
             ),
           ),
           GestureDetector(
             onTap: _send,
             child: Container(
-              width: 40,
-              height: 40,
+              width: 46,
+              height: 46,
               decoration: const BoxDecoration(color: UiColors.purple, shape: BoxShape.circle),
-              child: const Icon(Icons.arrow_upward, color: Colors.white),
+              child: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 26),
             ),
           ),
         ],
@@ -825,39 +951,52 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
 // ---------------------------------------------------------------- cards
 class _VideosBubble extends StatelessWidget {
   final List<_Vid> videos;
-  const _VideosBubble(this.videos);
+  final void Function(int index)? onRemove;
+  const _VideosBubble(this.videos, {this.onRemove});
   @override
   Widget build(BuildContext context) {
     return Container(
-      constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: const Color(0xFFEFE6F3), borderRadius: BorderRadius.circular(16)),
+      constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.76),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: const Color(0xFFEFE7F3), borderRadius: BorderRadius.circular(20)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('${videos.length} video${videos.length > 1 ? 's' : ''} daale gaye',
-              style: const TextStyle(fontSize: 12, color: UiColors.textDim)),
-          const SizedBox(height: 8),
-          ...videos.map((v) => Container(
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
-                child: Row(children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(color: UiColors.iconCircle, borderRadius: BorderRadius.circular(8)),
-                    child: const Icon(Icons.play_arrow, color: UiColors.purple),
+              style: const TextStyle(fontSize: 13, color: UiColors.textDim, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 10),
+          for (var i = 0; i < videos.length; i++)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: UiColors.cardBorder),
+              ),
+              child: Row(children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(color: const Color(0xFFEFE7F3), borderRadius: BorderRadius.circular(8)),
+                  child: const Icon(Icons.play_arrow_rounded, color: UiColors.purple, size: 24),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(videos[i].name,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                    Text(videos[i].sizeText, style: const TextStyle(fontSize: 11.5, color: UiColors.textDim)),
+                  ]),
+                ),
+                if (onRemove != null)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => onRemove!(i),
+                    icon: const Icon(Icons.close_rounded, size: 20, color: UiColors.textDim),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(v.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                      Text(v.sizeText, style: const TextStyle(fontSize: 11, color: UiColors.textDim)),
-                    ]),
-                  ),
-                ]),
-              )),
+              ]),
+            ),
         ],
       ),
     );
@@ -866,37 +1005,113 @@ class _VideosBubble extends StatelessWidget {
 
 class _SetupCard extends StatelessWidget {
   final List<String> titles;
-  const _SetupCard(this.titles);
+  final VoidCallback onReview;
+  final VoidCallback onSchedule;
+  const _SetupCard(this.titles, {required this.onReview, required this.onSchedule});
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: UiColors.cardBorder)),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: UiColors.cardBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Icon(Icons.check_circle, color: Color(0xFF2E9E6B)),
-          const SizedBox(width: 8),
-          Text('Setup ready • ${titles.length} video${titles.length > 1 ? 's' : ''}',
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-        ]),
-        const SizedBox(height: 10),
-        for (var i = 0; i < titles.length; i++)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(border: Border.all(color: UiColors.cardBorder), borderRadius: BorderRadius.circular(12)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('VIDEO ${(i + 1).toString().padLeft(2, '0')}',
-                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: UiColors.purple)),
-              const SizedBox(height: 3),
-              Text(titles[i].isEmpty ? 'Title video dekh kar khud banega' : titles[i],
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-              const SizedBox(height: 2),
-              Text(titles[i].isEmpty ? 'Upload ke baad AI video se likhega' : 'Description + Tags + Hashtags ready',
-                  style: const TextStyle(fontSize: 11.5, color: UiColors.textDim)),
-            ]),
-          ),
+        Container(
+          width: double.infinity,
+          color: const Color(0xFFF3EBF6),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: const BoxDecoration(color: Color(0xFFDDF1E7), shape: BoxShape.circle),
+              child: const Icon(Icons.check_rounded, color: Color(0xFF2E9E6B), size: 24),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Setup ready', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: UiColors.inkBlack)),
+                Text('${titles.length} video${titles.length > 1 ? 's' : ''} processed individually',
+                    style: const TextStyle(fontSize: 12.5, color: UiColors.textDim)),
+              ]),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+          child: Column(children: [
+            for (var i = 0; i < titles.length; i++)
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  border: Border.all(color: UiColors.cardBorder),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(color: const Color(0xFFEFE7F3), borderRadius: BorderRadius.circular(10)),
+                    child: const Icon(Icons.play_arrow_rounded, color: UiColors.purple, size: 30),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('VIDEO ${(i + 1).toString().padLeft(2, '0')}',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: UiColors.purple, letterSpacing: 0.4)),
+                      const SizedBox(height: 3),
+                      const Text('Title', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                      Text(titles[i].isEmpty ? 'Video dekh kar AI khud likhega' : titles[i],
+                          maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: UiColors.inkBlack)),
+                      const SizedBox(height: 3),
+                      const Text('Description + Tags + Hashtags', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                      Text(titles[i].isEmpty ? 'Upload ke baad generate hoga' : 'SEO details generated',
+                          style: const TextStyle(fontSize: 11.5, color: UiColors.textDim)),
+                    ]),
+                  ),
+                ]),
+              ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
+          child: Row(children: [
+            Expanded(
+              child: SizedBox(
+                height: 46,
+                child: ElevatedButton(
+                  onPressed: onReview,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: UiColors.purple,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Review all', style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: SizedBox(
+                height: 46,
+                child: OutlinedButton(
+                  onPressed: onSchedule,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: UiColors.purple,
+                    side: const BorderSide(color: UiColors.purple),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Schedule videos', style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ),
+          ]),
+        ),
       ]),
     );
   }
