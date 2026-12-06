@@ -56,6 +56,23 @@ class DashboardCover {
   static final ValueNotifier<bool> notifier = ValueNotifier<bool>(false);
 }
 
+/// COMPULSORY channel connect for new users: a full-screen block over the chat AND the dashboard.
+/// It stays until the YouTube channel is connected (the user cannot go back, swipe or use the tabs).
+class ConnectGate {
+  static final ValueNotifier<bool> notifier = ValueNotifier<bool>(false);
+  static Future<void> Function()? onConnect; // opens the YouTube connect page
+  static Future<void> Function()? onRefresh; // "I have connected" -> reload
+  static void show({required Future<void> Function() onConnect, required Future<void> Function() onRefresh}) {
+    ConnectGate.onConnect = onConnect;
+    ConnectGate.onRefresh = onRefresh;
+    notifier.value = true;
+  }
+
+  static void hide() {
+    notifier.value = false;
+  }
+}
+
 class DashboardScreen extends StatefulWidget {
   /// true right after sign-up: a plain cover is shown until Referral -> Connect -> Welcome are done.
   final bool freshSignup;
@@ -180,7 +197,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Scaffold(
           backgroundColor: Colors.transparent,
           extendBody: false,
-          body: PageView(
+          body: Stack(children: [
+          PageView(
             controller: _pages,
             allowImplicitScrolling: true, // keeps the dashboard built next to the chat (its start-up popups must run)
             // chat swipe only on the dashboard home tab (other tabs keep their own gestures)
@@ -203,8 +221,108 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
             ],
           ),
+          const _ConnectGateLayer(),
+          ]),
           // No bottomNavigationBar here: the bar is drawn once in main.dart
           // (MaterialApp.builder), so it also shows on pushed screens.
+        ),
+      ),
+    );
+  }
+}
+
+/// The blocking "Connect your YouTube channel" screen (see [ConnectGate]).
+class _ConnectGateLayer extends StatefulWidget {
+  const _ConnectGateLayer();
+  @override
+  State<_ConnectGateLayer> createState() => _ConnectGateLayerState();
+}
+
+class _ConnectGateLayerState extends State<_ConnectGateLayer> {
+  bool _barHidden = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ConnectGate.notifier.addListener(_sync);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
+  }
+
+  // hide the bottom bar while the gate is on, show it again after
+  void _sync() {
+    final on = ConnectGate.notifier.value;
+    if (on && !_barHidden) {
+      _barHidden = true;
+      AppNav.instance.pushHide();
+    } else if (!on && _barHidden) {
+      _barHidden = false;
+      AppNav.instance.popHide();
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    ConnectGate.notifier.removeListener(_sync);
+    if (_barHidden) AppNav.instance.popHide();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function()? fn) async {
+    if (fn == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await fn();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!ConnectGate.notifier.value) return const SizedBox.shrink();
+    return Positioned.fill(
+      child: PopScope(
+        canPop: false, // back button does nothing while the gate is on
+        child: Material(
+          color: const Color(0xFFFAF8FF),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 92,
+                    height: 92,
+                    decoration: BoxDecoration(gradient: AppColors.gradient, shape: BoxShape.circle),
+                    child: const Icon(Icons.smart_display_rounded, color: Colors.white, size: 46),
+                  ),
+                  const SizedBox(height: 26),
+                  const Text('Connect your YouTube channel',
+                      textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 12),
+                  Text(
+                    'TubePilot uploads and schedules videos on your channel. Connect it once to start using the app.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: context.surfaces.textDim, fontSize: 14, height: 1.4),
+                  ),
+                  const SizedBox(height: 28),
+                  GradientButton(
+                    label: 'Connect YouTube channel',
+                    loading: _busy,
+                    onPressed: () => _run(ConnectGate.onConnect),
+                  ),
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: _busy ? null : () => _run(ConnectGate.onRefresh),
+                    child: const Text('I have connected - continue'),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -476,18 +594,23 @@ class _DashboardHomeState extends State<_DashboardHome> with WidgetsBindingObser
   /// true = the user went to connect (we wait for them to come back).
   /// false = user chose "close" -> continue to the Welcome popup.
   Future<bool> _stageConnect() async {
-    final go = await showConnectYoutubePopup(context);
-    if (!go || !mounted) return false;
+    // COMPULSORY: no "close" option any more. A full-screen block stays over the app until the
+    // channel is connected (it comes back on every app open, because the stage stays "connect").
+    if (!mounted) return true;
+    ConnectGate.show(onConnect: _openConnect, onRefresh: _onResume);
+    return true; // wait: _onResume continues the flow once the channel is connected
+  }
+
+  /// Opens the YouTube connect page in the browser.
+  Future<void> _openConnect() async {
     try {
       final res = await ApiService.instance.getYoutubeOAuthUrl();
       if (res['url'] != null) {
         await _launchOAuth(res['url'].toString());
-        return true;
       }
     } catch (e) {
       if (mounted) showApiError(context, e);
     }
-    return true; // could not open the page: stay on this step, popup returns next time
   }
 
   Future<void> _launchOAuth(String url) async {
@@ -583,6 +706,7 @@ class _DashboardHomeState extends State<_DashboardHome> with WidgetsBindingObser
         notifications = (notifRes['notifications'] as List?) ?? [];
         unreadCount = notifRes['unreadCount'] ?? 0;
         youtubeChannel = ytRes['success'] == true ? ytRes['channel'] : null;
+        if (youtubeChannel != null) ConnectGate.hide(); // channel connected -> unlock the app
         facebookStatus = metaRes['facebook'];
         upcomingEvents = events.take(5).toList();
         recentVideos = recent.take(4).toList();
