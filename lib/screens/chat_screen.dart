@@ -6,8 +6,9 @@ import 'package:provider/provider.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../widgets/app_decor.dart';
-import '../widgets/subscription_offer.dart';
 import 'live_stream_screen.dart';
+import 'live_plans_screen.dart';
+import 'diamond_store_screen.dart';
 
 // ---------------------------------------------------------------------------
 // AI CHAT (left page of the dashboard: swipe RIGHT on the dashboard to open it,
@@ -75,6 +76,7 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
   String? _scheduleIso; // null = now / auto
   bool _autoSlot = false;
   bool _awaitingHandle = false;
+  String? _channelTitle;
   // Auto upload (no approval) is decided from what the user SAYS ("bina approval ke upload karo").
   bool _auto = false;
   static final _autoWords = RegExp(
@@ -84,6 +86,7 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
   @override
   void initState() {
     super.initState();
+    _loadChannelStatus();
     _ai('Namaste! Main TubePilot AI hoon. 🎬\nVideo daalo (＋ dabao) aur main title, description, tags aur schedule sab set kar dunga. '
         'Channel SEO, competitor analysis aur live stream bhi bol ke karwa sakte ho.',
         actions: [
@@ -92,6 +95,16 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
           _Act('Competitor analysis', () => _quick('competitor analysis karna hai')),
           _Act('Live stream', () => _quick('live stream karna hai')),
         ]);
+  }
+
+  Future<void> _loadChannelStatus() async {
+    try {
+      final response = await ApiService.instance.getYoutubeChannel();
+      final channel = response['success'] == true ? response['channel'] : null;
+      if (mounted && channel is Map) {
+        setState(() => _channelTitle = (channel['channelTitle'] ?? 'YouTube Channel').toString());
+      }
+    } catch (_) {}
   }
 
   @override
@@ -633,7 +646,6 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
       _scheduleIso = null;
       _auto = false;
       setState(() => _stage = _Stage.idle);
-      if (mounted) await showSubscriptionOfferIfNeeded(context);
     } catch (e) {
       _removeMsg(typing);
       if (e is ApiException && (e.code == 'INSUFFICIENT_DIAMONDS' || e.code == 'PAYMENT_REQUIRED')) {
@@ -645,15 +657,13 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
     }
   }
 
-  /// Free uploads are over -> keep the videos, ask to upgrade.
+  /// Free uploads are over -> offer Credits or a separate live plan.
   Future<void> _upgrade() async {
     if (mounted) setState(() => _stage = _Stage.confirm);
-    _ai('Aapke 3 free uploads khatam ho gaye. 🎬 Upgrade karke (₹10 me 30 uploads + 99 diamonds) chat se upload jaari rakho.',
+    _ai('Free Uploads Khatam Ho Gaye - Credit Lo Ya Live Plan Lo',
         actions: [
-          _Act('Upgrade karo', () async {
-            await showSubscriptionOfferIfNeeded(context, force: true);
-            if (mounted) _ai('Payment ke baad "Dobara try" dabao.', actions: [_Act('Dobara try', _upload), _Act('Cancel', _cancelFlow)]);
-          }),
+          _Act('Credit Store', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DiamondStoreScreen()))),
+          _Act('Live Plans', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LivePlansScreen()))),
           _Act('Cancel', _cancelFlow),
         ]);
   }
@@ -792,11 +802,22 @@ class _ChatScreenState extends State<ChatScreen> with AutomaticKeepAliveClientMi
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
               child: Row(
                 children: [
-                  const Expanded(
-                    child: Text('Tube Pilot',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: UiColors.purple)),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Tube Pilot',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: UiColors.purple)),
+                        Text(
+                          _channelTitle == null ? 'Channel not connected' : 'Channel Connected ✅ - $_channelTitle',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11.5, color: UiColors.textDim),
+                        ),
+                      ],
+                    ),
                   ),
                   _userAvatar(radius: 18),
                 ],

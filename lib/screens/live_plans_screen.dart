@@ -45,7 +45,11 @@ class _LivePlansScreenState extends State<LivePlansScreen>
     try {
       final res = await ApiService.instance.getLivePlans();
       setState(() {
-        dayPasses = res['dayPasses'] ?? [];
+        dayPasses = [
+          {'name': 'Starter', 'priceINR': 35, 'hours': 5},
+          {'name': 'Standard', 'priceINR': 50, 'hours': 7},
+          {'name': 'Advanced', 'priceINR': 75, 'hours': 7},
+        ];
         monthPasses = res['monthPasses'] ?? [];
         freeTrialUsed = res['freeTrialUsed'] ?? false;
         currentPlan = res['currentPlan'];
@@ -97,9 +101,11 @@ class _LivePlansScreenState extends State<LivePlansScreen>
             tabs: const [Tab(text: 'Day Pass'), Tab(text: 'Monthly Pass')],
           ),
         ),
-        body: loading
+                body: loading
             ? const LoadingView()
-            : SafeArea(
+            : Stack(
+                children: [
+                  SafeArea(
                 bottom: true,
                 child: TabBarView(
                   controller: _tabController,
@@ -108,6 +114,30 @@ class _LivePlansScreenState extends State<LivePlansScreen>
                     _buildPlanList('month', monthPasses),
                   ],
                 ),
+              ),
+                  if (_payingPlanName != null)
+                    Positioned.fill(
+                      child: ColoredBox(
+                        color: Colors.black54,
+                        child: Center(
+                          child: Container(
+                            margin: const EdgeInsets.all(28),
+                            padding: const EdgeInsets.all(24),
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text('Buying $_payingPlanName... Please don\'t press back', textAlign: TextAlign.center,
+                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                                const SizedBox(height: 18),
+                                const CircularProgressIndicator(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
       ),
     );
@@ -283,7 +313,7 @@ class _LivePlansScreenState extends State<LivePlansScreen>
                   const SizedBox(width: 8),
                   Text(
                     category == 'day'
-                        ? '$hours hours (usi din tak)'
+                      ? '$hours Hours Live, Same Day'
                         : '$hours hours / month',
                     style: const TextStyle(
                         fontSize: 12.5, fontWeight: FontWeight.w600),
@@ -291,6 +321,16 @@ class _LivePlansScreenState extends State<LivePlansScreen>
                 ],
               ),
               const SizedBox(height: 6),
+              if (name == 'Advanced') ...[
+                Row(
+                  children: [
+                    Icon(Icons.priority_high_rounded, size: 15, color: AppColors.green),
+                    const SizedBox(width: 8),
+                    const Text('Priority support', style: TextStyle(fontSize: 12.5)),
+                  ],
+                ),
+                const SizedBox(height: 6),
+              ],
               Row(
                 children: [
                   Icon(Icons.video_settings_rounded,

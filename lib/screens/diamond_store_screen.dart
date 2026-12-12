@@ -6,7 +6,6 @@ import '../widgets/common.dart';
 import '../widgets/payu_checkout.dart';
 import '../widgets/app_brand_background.dart';
 import '../providers/language_provider.dart';
-import 'live_plans_screen.dart';
 
 class DiamondStoreScreen extends StatefulWidget {
   /// true when opened from the dashboard's "Pay ₹1 & start" popup: the checkout opens right away.
@@ -24,10 +23,6 @@ class _DiamondStoreScreenState extends State<DiamondStoreScreen> {
   bool loading = true;
   int? _payingDiamonds;
 
-  // Subscription (₹1 intro, then ₹10/month autopay) - real status from the backend.
-  Map<String, dynamic>? _subStatus;
-  bool _subBusy = false;
-
   final PayuCheckout _payu = PayuCheckout();
 
   Future<void> _openSupportEmail() async {
@@ -44,132 +39,18 @@ class _DiamondStoreScreenState extends State<DiamondStoreScreen> {
     _load(); // Rs1 offer lives on its own full-screen page now (no card / auto-start here)
   }
 
-  Future<void> _loadSubscription() async {
-    try {
-      final r = await ApiService.instance.getSubscriptionStatus();
-      if (mounted) setState(() => _subStatus = r);
-    } catch (e) {
-      debugPrint('[Subscription] status load failed: $e');
-    }
-  }
-
-  Future<void> _subscribe() async {
-    if (_subBusy || _payingDiamonds != null) return;
-    setState(() => _subBusy = true);
-    try {
-      final r = await _payu.paySubscription();
-      if (!mounted) return;
-      if (r.approved) {
-        showToast(context, 'Subscription started ✅', isSuccess: true);
-      } else if (r.status == 'pending') {
-        showToast(context, r.message, isError: false);
-      } else if (r.status != 'cancelled') {
-        showToast(context, r.message, isError: true);
-      }
-      await _loadSubscription();
-      _load();
-    } catch (e) {
-      if (mounted) showApiError(context, e);
-    } finally {
-      if (mounted) setState(() => _subBusy = false);
-    }
-  }
-
-  Future<void> _cancelSubscription() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cancel autopay?'),
-        content: const Text('You will not be charged again. Your benefits stay until the period you already paid for ends.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Cancel autopay', style: TextStyle(color: AppColors.red))),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    setState(() => _subBusy = true);
-    try {
-      final r = await ApiService.instance.cancelSubscription();
-      if (mounted) showToast(context, (r['message'] ?? 'Subscription cancelled').toString(), isSuccess: true);
-      await _loadSubscription();
-    } catch (e) {
-      if (mounted) showApiError(context, e);
-    } finally {
-      if (mounted) setState(() => _subBusy = false);
-    }
-  }
-
-  Widget _subscriptionCard() {
-    final st = _subStatus;
-    if (st == null) return const SizedBox.shrink();
-    final offer = st['offer'] is Map ? Map<String, dynamic>.from(st['offer']) : <String, dynamic>{};
-    final sub = st['subscription'] is Map ? Map<String, dynamic>.from(st['subscription']) : null;
-    final plan = offer['planAmount'] ?? 10;
-    final uploads = offer['planUploads'] ?? offer['uploads'] ?? 30;
-    final left = (st['uploadsLeft'] as num?)?.toInt() ?? 0;
-    final status = (sub?['status'] ?? '').toString();
-
-    Widget shell({required Color border, required List<Widget> children}) => Container(
-          margin: const EdgeInsets.only(top: 16),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: border, width: 1.4),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
-        );
-
-    if (status == 'active') {
-      final end = sub?['currentPeriodEnd'];
-      return shell(border: AppColors.green, children: [
-        Row(children: [
-          const Icon(Icons.verified_rounded, color: AppColors.green),
-          const SizedBox(width: 8),
-          const Expanded(child: Text('Subscription active', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
-        ]),
-        const SizedBox(height: 6),
-        Text(
-          '$left uploads left. When they finish, ₹$plan is auto-debited for the next $uploads uploads.'
-          '${end != null ? ' Current month ends ${formatDate(end.toString())}.' : ''}',
-          style: TextStyle(color: context.surfaces.textDim, fontSize: 12.5),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton(
-            onPressed: _subBusy ? null : _cancelSubscription,
-            child: _subBusy
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Text('Cancel autopay'),
-          ),
-        ),
-      ]);
-    }
-
-    if (status == 'cancelled') {
-      return shell(border: context.surfaces.border, children: [
-        const Text('Autopay cancelled', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-        const SizedBox(height: 6),
-        Text(
-          'You will not be charged again. Your remaining uploads stay.',
-          style: TextStyle(color: context.surfaces.textDim, fontSize: 12.5),
-        ),
-      ]);
-    }
-
-    return const SizedBox.shrink();
-  }
-
   Future<void> _load() async {
     setState(() => loading = true);
     try {
-      _loadSubscription();
       final pkgRes = await ApiService.instance.getDiamondPackages();
       debugPrint('[Diamond] packages loaded: ${pkgRes['packages']?.length}');
       setState(() {
-        packages = pkgRes['packages'];
+        packages = [
+          {'diamonds': 99, 'priceINR': 10, 'features': const []},
+          {'diamonds': 299, 'priceINR': 25, 'features': const []},
+          {'diamonds': 599, 'priceINR': 45, 'features': const []},
+          {'diamonds': 799, 'priceINR': 55, 'features': const []},
+        ];
         balance = pkgRes['currentBalance'] ?? 0;
       });
     } catch (e) {
@@ -187,8 +68,28 @@ class _DiamondStoreScreenState extends State<DiamondStoreScreen> {
       final r = await _payu.pay(diamonds);
       if (!mounted) return;
       if (r.approved) {
-        showToast(context, context.tr('payment_submitted_msg'), isSuccess: true);
-        _load();
+        var updatedBalance = balance + diamonds;
+        try {
+          final refreshed = await ApiService.instance.getDiamondPackages();
+          final serverBalance = (refreshed['currentBalance'] as num?)?.toInt();
+          if (serverBalance != null && serverBalance > updatedBalance) updatedBalance = serverBalance;
+        } catch (_) {}
+        if (!mounted) return;
+        setState(() => balance = updatedBalance);
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Payment Successful! 🎉'),
+            content: Text('$diamonds Credits Added\nYour Balance: $balance Credits'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Start Using AI Tools'),
+              ),
+            ],
+          ),
+        );
       } else if (r.status == 'pending') {
         showToast(context, r.message, isError: false);
       } else if (r.status != 'cancelled') {
@@ -202,50 +103,11 @@ class _DiamondStoreScreenState extends State<DiamondStoreScreen> {
     }
   }
 
-  Widget _topSwitcher() {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: context.surfaces.card2,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: context.surfaces.border),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(color: AppColors.purple, borderRadius: BorderRadius.circular(999)),
-              child: const Center(
-                child: Text('💎 Diamonds', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5)),
-              ),
-            ),
-          ),
-          Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(999),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LivePlansScreen())),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Center(
-                  child: Text(
-                    '📡 Live Stream',
-                    style: TextStyle(color: context.surfaces.textDim, fontWeight: FontWeight.w700, fontSize: 12.5),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: _payingDiamonds == null,
-      onPopInvoked: (didPop) {
+      onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _payingDiamonds != null) {
           showToast(context, 'Please wait — confirming your payment...', isError: false);
         }
@@ -254,31 +116,31 @@ class _DiamondStoreScreenState extends State<DiamondStoreScreen> {
         watermarkWhenNormal: false,
         child: Scaffold(
           appBar: AppBar(
-            title: Text(context.tr('diamond_store_title')),
+            title: const Text('Credit Store'),
           ),
           body: loading
               ? const LoadingView()
-              : SafeArea(
+              : Stack(
+                  children: [
+                    SafeArea(
                   bottom: true,
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(context).padding.bottom + 24),
                     children: [
-                      _topSwitcher(),
-                      _subscriptionCard(),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 4),
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(border: Border.all(color: context.surfaces.border), borderRadius: BorderRadius.circular(16)),
                         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                           Text(context.tr('your_balance'), style: TextStyle(color: context.surfaces.textDim, fontSize: 13)),
-                          Text('💎 $balance', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                          Text('$balance Credits', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                         ]),
                       ),
                       const SizedBox(height: 20),
-                      Text(context.tr('choose_package'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                      const Text('Choose a credit pack', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 6),
                       Text(
-                        context.tr('diamond_store_description'),
+                        'Credits are for uploads and AI tools. Live Stream plans are sold separately.',
                         style: TextStyle(color: context.surfaces.textDim, fontSize: 12.5, height: 1.4),
                       ),
                       const SizedBox(height: 16),
@@ -293,6 +155,32 @@ class _DiamondStoreScreenState extends State<DiamondStoreScreen> {
                       _enterpriseCard(),
                     ],
                   ),
+                    ),
+                    if (_payingDiamonds != null)
+                      Positioned.fill(
+                        child: ColoredBox(
+                          color: Colors.black54,
+                          child: Center(
+                            child: Container(
+                              margin: const EdgeInsets.all(28),
+                              padding: const EdgeInsets.all(24),
+                              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text('Buying $_payingDiamonds Credits... Please don\'t press back', textAlign: TextAlign.center,
+                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                                  const SizedBox(height: 8),
+                                  Text('$_payingDiamonds Credits Pack', style: TextStyle(color: context.surfaces.textDim)),
+                                  const SizedBox(height: 18),
+                                  const CircularProgressIndicator(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
         ),
       ),
@@ -305,8 +193,6 @@ class _DiamondStoreScreenState extends State<DiamondStoreScreen> {
     final price = (p['priceINR'] as num).toDouble();
     final isPaying = _payingDiamonds == diamonds;
     final perRupee = price > 0 ? (diamonds / price) : 0;
-
-    final List<dynamic> features = (p['features'] as List<dynamic>?) ?? [];
 
     String? badgeText;
     Color? badgeColor;
@@ -360,7 +246,7 @@ class _DiamondStoreScreenState extends State<DiamondStoreScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          context.tr('diamonds_suffix').replaceAll('%d', '$diamonds'),
+                          '$diamonds Credits',
                           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5),
                         ),
                         const SizedBox(height: 2),
@@ -373,7 +259,7 @@ class _DiamondStoreScreenState extends State<DiamondStoreScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(color: context.surfaces.card2, borderRadius: BorderRadius.circular(999)),
                       child: Text(
-                        context.tr('diamond_value_rate').replaceAll('%d', perRupee.toStringAsFixed(1)),
+                        '${perRupee.toStringAsFixed(1)} Credits per ₹1',
                         style: TextStyle(color: context.surfaces.textDim, fontSize: 10.5, fontStyle: FontStyle.italic),
                       ),
                     ),
@@ -383,38 +269,9 @@ class _DiamondStoreScreenState extends State<DiamondStoreScreen> {
               Container(height: 1, color: context.surfaces.border),
               const SizedBox(height: 12),
               Text(
-                context.tr('diamond_whats_included'),
+                'Credits can be used for video uploads, AI titles, descriptions, hashtags, thumbnail prompts, SEO and competitor analysis.',
                 style: TextStyle(color: context.surfaces.textDim, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.2),
               ),
-              const SizedBox(height: 8),
-              ...features.map((f) {
-                final bool included = f['included'] == true;
-                final String label = f['label'] as String? ?? '';
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        included ? Icons.check_circle_rounded : Icons.cancel_rounded,
-                        size: 15,
-                        color: included ? AppColors.green : context.surfaces.textDim,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            height: 1.25,
-                            color: included ? null : context.surfaces.textDim,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }),
               Row(
                 children: [
                   Icon(Icons.bolt_rounded, size: 14, color: AppColors.green),

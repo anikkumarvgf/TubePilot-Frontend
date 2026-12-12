@@ -8,7 +8,6 @@ import '../widgets/common.dart';
 import '../widgets/thumb_metrics.dart';
 import '../widgets/app_brand_background.dart';
 // ₹1 offer popup (shows again only when the user tries an AI action with 0 diamonds)
-import '../widgets/subscription_offer.dart';
 import 'diamond_store_screen.dart';
 import 'seo_complete_screen.dart';
 
@@ -262,13 +261,12 @@ class _SeoAnalysisScreenState extends State<SeoAnalysisScreen> {
     } catch (_) {}
   }
 
-  // ⚠️ NEW: AI action failed because the user has 0 diamonds -> offer the ₹1 plan
-  // (at most once per 24h, only if eligible). Otherwise the normal error toast is shown.
+  // AI actions use Credits; direct the user to the Credit Store when the balance is empty.
   Future<void> _handleAiError(Object e) async {
     if (!mounted) return;
     if (e is ApiException && e.code == 'INSUFFICIENT_DIAMONDS') {
-      final started = await showSubscriptionOfferIfNeeded(context);
-      if (started) return;
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DiamondStoreScreen()));
+      return;
     }
     if (mounted) showAiError(context, e);
   }
@@ -517,7 +515,7 @@ class _SeoAnalysisScreenState extends State<SeoAnalysisScreen> {
               const SizedBox(height: 3),
               Text(
                 isFree
-                    ? seoTx(context, 'so_up_free_d', 'Buy any diamond pack for the AI score, every issue and AI title & description suggestions.')
+                    ? seoTx(context, 'so_up_free_d', 'Buy Credits for the AI score, every issue and AI title & description suggestions.')
                     : seoTx(context, 'so_up_basic_d', 'Get recommended tags, expert notes and competitor gap insights.'),
                 style: TextStyle(fontSize: 12, height: 1.4, color: context.surfaces.textDim),
               ),

@@ -1,9 +1,7 @@
 import 'dart:math' show max;
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:flutter_custom_tabs/flutter_custom_tabs.dart' as custom_tabs;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
@@ -25,7 +23,6 @@ import 'upload_screen.dart';
 import 'upcoming_screen.dart';
 import 'analytics_screen.dart';
 import 'profile_screen.dart';
-import 'wallet_screen.dart';
 // Premium tile opens the Buy Diamonds screen
 import 'diamond_store_screen.dart';
 import 'notifications_screen.dart';
@@ -36,12 +33,11 @@ import 'channel_audit_screen.dart';
 import 'competitor_radar_screen.dart';
 // Quick Actions has a "Live Stream" button.
 import 'live_stream_screen.dart';
+import 'live_plans_screen.dart';
+import 'refer_earn_screen.dart';
 // Starts loading the Rs1 offer video early (fast popup)
 import '../widgets/offer_video.dart';
-import '../widgets/referral_dialog.dart';
 import '../widgets/video_poster.dart';
-import '../services/subscription_pay.dart';
-import '../widgets/payu_checkout.dart';
 
 const String kIdeasPopupLastShownKey = 'ideas_popup_last_shown_ms';
 
@@ -84,20 +80,13 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   // The tab index and the bottom bar live in AppNav / main.dart (one bar for the
   // whole app). This screen only shows the selected tab's content.
-  // Page 0 = AI chat (swipe RIGHT on the dashboard), page 1 = dashboard.
-  final PageController _pages = PageController(initialPage: 0); // chat is ALWAYS the first page
-  bool _chatBarHidden = false; // the bottom bar is hidden while the chat page is on screen
+  // Page 0 = dashboard, page 1 = AI chat.
+  final PageController _pages = PageController(initialPage: 0);
 
-  // chat page (page < 0.5) -> hide the global bottom bar, dashboard -> show it
+  // Keep the selected tab in sync when the user swipes between Home and Chat.
   void _syncBar() {
-    final onChat = !_pages.hasClients || (_pages.page ?? 0) < 0.5;
-    if (onChat == _chatBarHidden) return;
-    _chatBarHidden = onChat;
-    if (onChat) {
-      AppNav.instance.pushHide();
-    } else {
-      AppNav.instance.popHide();
-    }
+    if (AppNav.instance.tab > 1 || !_pages.hasClients) return;
+    AppNav.instance.setTab((_pages.page ?? 0) < 0.5 ? 0 : 1);
   }
 
   bool _showTrail = false; // true while the mock swipe demo plays
@@ -105,16 +94,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _onNav() {
     if (!mounted) return;
-    // bottom bar tapped while the chat is open -> go back to the dashboard first
-    if (AppNav.instance.tab != _lastTab && _pages.hasClients && (_pages.page ?? 1) < 0.5) {
-      _pages.jumpToPage(1);
+    if (AppNav.instance.tab != _lastTab && _pages.hasClients) {
+      _pages.jumpToPage(AppNav.instance.tab == 1 ? 1 : 0);
     }
     _lastTab = AppNav.instance.tab;
     setState(() {});
   }
 
-  void _goChat() => _pages.animateToPage(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-  void _goDashboard() => _pages.animateToPage(1, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+  void _goDashboard() => _pages.animateToPage(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
 
   // Shown ONCE: the chat slides over to the dashboard and back by itself (a real swipe,
   // played for the user) with a small caption, so the user learns the gesture.
@@ -137,12 +124,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+    AppNav.instance.setTab(0);
     AppNav.instance.addListener(_onNav);
     AppNav.instance.setDashboardMounted(true);
     DashboardCover.notifier.value = widget.freshSignup;
     _lastTab = AppNav.instance.tab;
-    _chatBarHidden = true; // starts on the chat page
-    AppNav.instance.pushHide();
     _pages.addListener(_syncBar);
     _runSwipeDemo();
   }
@@ -156,7 +142,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void dispose() {
     _pages.removeListener(_syncBar);
-    if (_chatBarHidden) AppNav.instance.popHide();
     _pages.dispose();
     AppNav.instance.removeListener(_onNav);
     AppNav.instance.dashboardRoute = null;
@@ -200,28 +185,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
           body: Stack(children: [
           PageView(
             controller: _pages,
-            allowImplicitScrolling: true, // keeps the dashboard built next to the chat (its start-up popups must run)
-            // chat swipe only on the dashboard home tab (other tabs keep their own gestures)
-            physics: AppNav.instance.tab == 0 ? const PageScrollPhysics() : const NeverScrollableScrollPhysics(),
+            allowImplicitScrolling: true,
+            physics: AppNav.instance.tab <= 1 ? const PageScrollPhysics() : const NeverScrollableScrollPhysics(),
             children: [
-              ChatScreen(onBack: _goDashboard),
               Stack(
-            children: [
-              IndexedStack(index: AppNav.instance.tab, children: screens),
-              if (_showTrail) const Positioned(top: 60, left: 0, right: 0, child: IgnorePointer(child: ChatDemoCaption())),
-              // Right after sign-up: plain cover while Referral -> Connect -> Welcome popups run
-              // on top (the dashboard stays mounted underneath, it runs that flow).
-              ValueListenableBuilder<bool>(
-                valueListenable: DashboardCover.notifier,
-                builder: (_, on, __) => on
-                    ? const Positioned.fill(child: ColoredBox(color: Color(0xFFFAF8FF)))
-                    : const SizedBox.shrink(),
+                children: [
+                  IndexedStack(index: AppNav.instance.tab < 2 ? 0 : AppNav.instance.tab - 1, children: screens),
+                  if (_showTrail) const Positioned(top: 60, left: 0, right: 0, child: IgnorePointer(child: ChatDemoCaption())),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: DashboardCover.notifier,
+                    builder: (_, on, __) => on
+                        ? const Positioned.fill(child: ColoredBox(color: Color(0xFFFAF8FF)))
+                        : const SizedBox.shrink(),
+                  ),
+                ],
               ),
+              ChatScreen(onBack: _goDashboard),
             ],
           ),
-            ],
-          ),
-          const _ConnectGateLayer(),
           ]),
           // No bottomNavigationBar here: the bar is drawn once in main.dart
           // (MaterialApp.builder), so it also shows on pushed screens.
@@ -314,11 +295,6 @@ class _ConnectGateLayerState extends State<_ConnectGateLayer> {
                     loading: _busy,
                     onPressed: () => _run(ConnectGate.onConnect),
                   ),
-                  const SizedBox(height: 10),
-                  TextButton(
-                    onPressed: _busy ? null : () => _run(ConnectGate.onRefresh),
-                    child: const Text('I have connected - continue'),
-                  ),
                 ],
               ),
             ),
@@ -361,13 +337,9 @@ class _DashboardHomeState extends State<_DashboardHome> with WidgetsBindingObser
     _load().then((_) async {
       if (!mounted) return;
 
-      // NEW USER FLOW (strict order): Rs1 payment -> referral -> connect channel -> welcome.
-      // While this flow is active, no other popup is shown on top of it.
-      await PayuTrace.showIfInterrupted(context);
-      if (!mounted) return;
-      final inFlow = await _runOnboardingFlow();
       DashboardCover.notifier.value = false;
-      if (!mounted || inFlow) return;
+      await _maybeShowFirstPublishReferral();
+      if (!mounted) return;
 
       // Milestone popup has priority. If a milestone card was shown, skip
       // Rate Us and the AI Idea popup this time — no dialog on top of another.
@@ -399,13 +371,7 @@ class _DashboardHomeState extends State<_DashboardHome> with WidgetsBindingObser
   /// Live Stream ...): reload the dashboard and run Referral -> Connect channel -> Welcome now.
   /// (While the normal flow is running it handles the payment itself, so this does nothing then.)
   Future<void> _afterLaterPayment() async {
-    await Future.delayed(const Duration(milliseconds: 700));
-    if (!mounted || _flowBusy) return;
-    final owner = _ownerKey();
-    await setOnboardingStage(owner, OnboardingStage.referral); // referral (once) is shown for the first time now
-    _load(showLoader: false); // dashboard shows the new uploads right away
-    if (!mounted) return;
-    await _runOnboardingFlow();
+    await _load(showLoader: false);
   }
 
   @override
@@ -429,12 +395,8 @@ class _DashboardHomeState extends State<_DashboardHome> with WidgetsBindingObser
       final wasConnected = youtubeChannel != null;
       await _load(showLoader: false);
       if (!mounted) return;
-      // Back from the YouTube connect page during the new-user flow:
-      // channel connected -> continue with the next step (Welcome).
-      if (youtubeChannel != null && await _onboardingStage() == OnboardingStage.connect) {
-        await _runOnboardingFlow();
-        if (!mounted) return;
-      }
+      await _maybeShowFirstPublishReferral();
+      if (!mounted) return;
       if (!wasConnected && youtubeChannel != null) {
         var shown = false;
         for (final waitSec in const [3, 4, 5]) {
@@ -451,181 +413,41 @@ class _DashboardHomeState extends State<_DashboardHome> with WidgetsBindingObser
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // NEW USER FLOW:  1) Rs1 payment -> 2) Referral (once) -> 3) Connect YouTube channel -> 4) Welcome
-  // Each step starts only after the previous one is complete. The current step is
-  // stored (per account) so it survives closing the app.
-  //
-  // "Maybe later" on the Rs1 popup: referral (once) -> dashboard. Until he pays, Upload / Live Stream /
-  // channel connect stay locked (PaymentGate + backend paywall) and the Rs1 popup comes again on
-  // every app open.
-  // ---------------------------------------------------------------------------
-  bool _flowBusy = false;
-
-  String _ownerKey() => onboardingOwnerKey(context.read<AuthProvider>().user);
-
-  Future<String?> _onboardingStage() => getOnboardingStage(_ownerKey());
-
-  /// Popup queue, strict order:  1) Rs1 payment -> 2) Referral -> 3) Connect channel -> 4) Welcome.
-  ///  * Rs1 payment: EVERY account that has not paid yet (old or new).
-  ///  * Referral / Connect / Welcome: only right after a brand-new signup, and only once he has paid.
-  ///  * Returns true while this queue wants the screen for itself (no other popup this time).
-  Future<bool> _runOnboardingFlow() async {
-    if (_flowBusy) return true;
+  Future<void> _maybeShowFirstPublishReferral() async {
+    final uploaded = (data?['totalUploadedVideos'] as num?)?.toInt() ?? 0;
+    if (uploaded < 1) return;
     final owner = _ownerKey();
-    var stage = await _onboardingStage(); // null = not a fresh signup
-    _flowBusy = true;
-    try {
-      // Safety: a stage saved by an older build (connect before payment) must not skip the payment.
-      if ((stage == OnboardingStage.connect || stage == OnboardingStage.referral) && youtubeChannel == null) {
-        final st = await PaymentGate.instance.fetchStatus();
-        if (PaymentGate.isLockedStatus(st)) {
-          stage = OnboardingStage.payment;
-          await setOnboardingStage(owner, stage);
-        }
-      }
-
-      // Step 1 - Rs1 payment popup.
-      if (stage == null || stage == OnboardingStage.payment) {
-        final paid = await _stagePayment();
-        if (!paid) {
-          // "Maybe later": NO referral popup now - straight to the (locked) dashboard. Referral comes
-          // only after he pays.
-          return true; // Rs1 popup comes again next time
-        }
-        if (stage == null) return false; // old account: continue with the normal popups
-        stage = OnboardingStage.referral;
-        await setOnboardingStage(owner, stage);
-      }
-      if (!mounted) return true;
-
-      // Step 2 - Referral popup (once).
-      if (stage == OnboardingStage.referral) {
-        await _stageReferralOnce(owner);
-        stage = OnboardingStage.connect;
-        await setOnboardingStage(owner, stage);
-      }
-      if (!mounted) return true;
-
-      // Step 3 - Connect YouTube channel popup.
-      if (stage == OnboardingStage.connect) {
-        if (youtubeChannel == null) {
-          final waiting = await _stageConnect();
-          if (waiting) {
-            return true; // _onResume continues after the channel is connected
-          }
-        }
-        stage = OnboardingStage.welcome;
-        await setOnboardingStage(owner, stage);
-      }
-      if (!mounted) return true;
-
-      // Step 4 - Welcome popup (last).
-      if (stage == OnboardingStage.welcome) {
-        await setOnboardingStage(owner, OnboardingStage.done); // saved BEFORE showing
-        if (!mounted) return true;
-        await showWelcomePopup(context);
-        // First milestone card of the freshly connected channel comes right after the welcome popup.
-        if (mounted && youtubeChannel != null) await MilestonePopup.checkAndShow(context);
-      }
-      return true;
-    } finally {
-      _flowBusy = false;
-      DashboardCover.notifier.value = false; // popups finished -> show the dashboard
-    }
-  }
-
-  /// Referral popup - shown only ONCE per account (flag saved BEFORE showing, so a closed app
-  /// never repeats it).
-  Future<void> _stageReferralOnce(String owner) async {
     final prefs = await SharedPreferences.getInstance();
-    final key = 'referral_popup_shown_v1_$owner';
-    if (prefs.getBool(key) == true) return;
+    final key = 'first_publish_referral_shown_v1_$owner';
+    if (prefs.getBool(key) == true || !mounted) return;
     await prefs.setBool(key, true);
     if (!mounted) return;
-    await showReferralDialog(context);
-  }
-
-  /// true = payment is done (or not needed / not possible) -> go to the next step.
-  /// false = user did not pay ("Maybe later", closed, payment failed) -> popup comes again next time.
-  Future<bool> _stagePayment() async {
-    final st = await PaymentGate.instance.fetchStatus();
-    if (st == null) {
-      debugPrint('[Onboarding] status failed');
-      return false; // network problem: try again next time, do not skip payment
-    }
-    debugPrint('[Onboarding] subscription status -> locked=${st['locked']} eligible=${st['eligible']} offer=${st['offer']}');
-    // Not locked = already paid (Rs1 / diamond pack), or payments unavailable (backend: PayU keys missing).
-    if (!PaymentGate.isLockedStatus(st)) return true;
-
-    if (PaymentGate.instance.offerShownAtSignup) {
-      // The Rs1 screen was just shown after sign-up; do not repeat it now (it comes next app open).
-      PaymentGate.instance.offerShownAtSignup = false;
-      return false;
-    }
-
-    final offer = st['offer'] is Map ? Map<String, dynamic>.from(st['offer']) : <String, dynamic>{};
-    final intro = offer['introAmount'] as num?;
-    final plan = offer['planAmount'] as num?;
-    // new backend: introUploads / planUploads, old backend: uploads
-    final uploads = ((offer['introUploads'] ?? offer['uploads']) as num?)?.toInt();
-    final planUploads = ((offer['planUploads'] ?? offer['uploads']) as num?)?.toInt();
-    if (intro == null || plan == null || uploads == null) return true;
-    if (!mounted) return false;
-
-    final start = await showSubscriptionOfferPopup(
-      context,
-      intro: intro,
-      plan: plan,
-      uploads: uploads,
-      planUploads: planUploads,
-      barrierDismissible: false,
-    );
-    if (!start || !mounted) return false;
-
-    await startSubscriptionPayment(context); // PayU opens directly
-    if (!mounted) return false;
-    _load(showLoader: false);
-    final st2 = await PaymentGate.instance.fetchStatus();
-    if (st2 == null) return false;
-    return !PaymentGate.isLockedStatus(st2); // payment really went through
-  }
-
-  /// true = the user went to connect (we wait for them to come back).
-  /// false = user chose "close" -> continue to the Welcome popup.
-  Future<bool> _stageConnect() async {
-    // COMPULSORY: no "close" option any more. A full-screen block stays over the app until the
-    // channel is connected (it comes back on every app open, because the stage stays "connect").
-    if (!mounted) return true;
-    ConnectGate.show(onConnect: _openConnect, onRefresh: _onResume);
-    return true; // wait: _onResume continues the flow once the channel is connected
-  }
-
-  /// Opens the YouTube connect page in the browser.
-  Future<void> _openConnect() async {
-    try {
-      final res = await ApiService.instance.getYoutubeOAuthUrl();
-      if (res['url'] != null) {
-        await _launchOAuth(res['url'].toString());
-      }
-    } catch (e) {
-      if (mounted) showApiError(context, e);
-    }
-  }
-
-  Future<void> _launchOAuth(String url) async {
-    await custom_tabs.launchUrl(
-      Uri.parse(url),
-      customTabsOptions: custom_tabs.CustomTabsOptions(
-        shareState: custom_tabs.CustomTabsShareState.off,
-        urlBarHidingEnabled: true,
-        showTitle: true,
-      ),
-      safariVCOptions: const custom_tabs.SafariViewControllerOptions(
-        barCollapsingEnabled: true,
-        dismissButtonStyle: custom_tabs.SafariViewControllerDismissButtonStyle.close,
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Share & Get 2 Credits FREE'),
+        content: const Text('Invite a creator to TubePilot and share your referral code.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Later')),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReferEarnScreen()));
+            },
+            child: const Text('Share invite'),
+          ),
+        ],
       ),
     );
+  }
+
+  String _ownerKey() {
+    final user = context.read<AuthProvider>().user ?? const <String, dynamic>{};
+    for (final key in const ['_id', 'id', 'userId', 'email']) {
+      final value = '${user[key] ?? ''}'.trim();
+      if (value.isNotEmpty) return value;
+    }
+    return '';
   }
 
   Future<bool> _maybeShowIdeaPopup() async {
@@ -779,7 +601,7 @@ class _DashboardHomeState extends State<_DashboardHome> with WidgetsBindingObser
   // total key, else remaining+used, else 20 (default free uploads).
   ({int remaining, int total}) _freeUploads() {
     int? n(dynamic v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
-    final remaining = n(data?['remainingFreeUploads']) ?? 0;
+    final remaining = n(data?['remainingFreeUploads']) ?? 3;
     final explicit = n(data?['totalFreeUploads'] ?? data?['freeUploadsLimit'] ?? data?['monthlyFreeUploads']);
     final used = n(data?['usedFreeUploads'] ?? data?['freeUploadsUsed']);
     final total = (explicit != null && explicit > 0) ? explicit : (used != null ? remaining + used : 3);
@@ -926,7 +748,9 @@ class _DashboardHomeState extends State<_DashboardHome> with WidgetsBindingObser
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              context.tr('welcome_back_subtitle'),
+                              youtubeChannel == null
+                                  ? 'Channel not connected'
+                                  : 'Channel Connected ✅  ·  ${(youtubeChannel?['channelTitle'] ?? 'YouTube Channel').toString()}',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(color: UiColors.textDim, fontSize: 13.5, height: 1.25),
@@ -955,7 +779,7 @@ class _DashboardHomeState extends State<_DashboardHome> with WidgetsBindingObser
                   ]),
                   const SizedBox(height: 22),
 
-                  // ---- YOUR BENEFITS (free uploads + diamonds, real values) ----
+                  // ---- Free uploads and credits ----
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
@@ -971,34 +795,23 @@ class _DashboardHomeState extends State<_DashboardHome> with WidgetsBindingObser
                           child: Row(
                             children: [
                               Expanded(
-                                // Not paid yet: no free uploads are shown, the tile says "Locked" and opens the Rs1 popup.
-                                child: PaymentGate.instance.locked
-                                    ? _BenefitCell(
-                                        icon: Icons.lock_outline_rounded,
-                                        label: 'Uploads',
-                                        value: 'Locked',
-                                        onTap: () async {
-                                          await PaymentGate.instance.ensureUnlocked(context);
-                                          if (mounted) _load(showLoader: false);
-                                        },
-                                      )
-                                    : _BenefitCell(
-                                        icon: Icons.cloud_upload_rounded,
-                                        label: 'Free Uploads',
-                                        value: '${free.remaining} / ${free.total}',
-                                        onTap: () => Navigator.of(context)
-                                            .push(MaterialPageRoute(builder: (_) => const UploadScreen()))
-                                            .then((_) => _load(showLoader: false)),
-                                      ),
+                                child: _BenefitCell(
+                                  icon: Icons.cloud_upload_rounded,
+                                  label: 'Free Uploads',
+                                  value: '${free.remaining} / ${free.total}',
+                                  onTap: () => Navigator.of(context)
+                                      .push(MaterialPageRoute(builder: (_) => const UploadScreen()))
+                                      .then((_) => _load(showLoader: false)),
+                                ),
                               ),
                               VerticalDivider(width: 12, thickness: 1, color: UiColors.purpleDark.withValues(alpha: 0.5)),
                               Expanded(
                                 child: _BenefitCell(
-                                  icon: Icons.diamond_outlined,
-                                  label: 'Diamonds',
+                                    icon: Icons.bolt_rounded,
+                                    label: 'Credits',
                                   value: _fmtThousands(diamondBalance.toInt()),
-                                  onTap: () => Navigator.of(context)
-                                      .push(MaterialPageRoute(builder: (_) => const WalletScreen()))
+                                    onTap: () => Navigator.of(context)
+                                      .push(MaterialPageRoute(builder: (_) => const DiamondStoreScreen()))
                                       .then((_) => _load(showLoader: false)),
                                 ),
                               ),
@@ -1052,6 +865,40 @@ class _DashboardHomeState extends State<_DashboardHome> with WidgetsBindingObser
                     ),
                   const SizedBox(height: 20),
 
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => Navigator.of(context)
+                          .push(MaterialPageRoute(builder: (_) => const UploadScreen()))
+                          .then((_) => _load(showLoader: false)),
+                      icon: const Icon(Icons.cloud_upload_rounded),
+                      label: const Text('Upload Video'),
+                      style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(54)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _featureCard(
+                    icon: Icons.bolt_rounded,
+                    title: 'Credit Store',
+                    subtitle: 'Buy credits for uploads and AI tools.',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DiamondStoreScreen())),
+                  ),
+                  const SizedBox(height: 10),
+                  _featureCard(
+                    icon: Icons.podcasts_rounded,
+                    title: 'Live Stream Plans',
+                    subtitle: 'Plans are separate from Credits.',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LivePlansScreen())),
+                  ),
+                  const SizedBox(height: 10),
+                  _featureCard(
+                    icon: Icons.card_giftcard_rounded,
+                    title: 'Share & Get 2 Credits FREE',
+                    subtitle: 'Invite a creator to TubePilot.',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReferEarnScreen())),
+                  ),
+                  const SizedBox(height: 18),
+
                   // ---- Quick Actions ----
                   Text(
                     context.tr('quick_actions'),
@@ -1100,7 +947,7 @@ class _DashboardHomeState extends State<_DashboardHome> with WidgetsBindingObser
                         Expanded(
                           child: _quickAction(
                             icon: Icons.workspace_premium_rounded,
-                            label: 'Premium',
+                            label: 'Credit Store',
                             onTap: () => Navigator.of(context)
                                 .push(MaterialPageRoute(builder: (_) => const DiamondStoreScreen()))
                                 .then((_) => _load(showLoader: false)),

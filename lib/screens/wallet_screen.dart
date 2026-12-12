@@ -186,7 +186,7 @@ class _WalletScreenState extends State<WalletScreen> {
           child: ElevatedButton.icon(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DiamondStoreScreen())).then((_) => _load()),
             icon: const Icon(Icons.workspace_premium_rounded, size: 20),
-            label: const Text('Subscribe / Buy Diamonds', style: TextStyle(fontWeight: FontWeight.w800)),
+            label: const Text('Credit Store', style: TextStyle(fontWeight: FontWeight.w800)),
             style: ElevatedButton.styleFrom(
               backgroundColor: UiColors.purple,
               foregroundColor: Colors.white,

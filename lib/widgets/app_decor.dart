@@ -100,11 +100,12 @@ class AppBottomNav extends StatelessWidget {
     super.key,
     required this.currentIndex,
     required this.onTap,
-    this.labels = const ['Home', 'Upload', 'Upcoming', 'Analytics', 'Profile'],
+    this.labels = const ['Home', 'Chat', 'Upload', 'Upcoming', 'Analytics', 'Profile'],
   });
 
   static const _outlined = <IconData>[
     Icons.home_outlined,
+    Icons.chat_bubble_outline_rounded,
     Icons.cloud_upload_outlined,
     Icons.calendar_month_outlined,
     Icons.bar_chart_rounded,
@@ -112,6 +113,7 @@ class AppBottomNav extends StatelessWidget {
   ];
   static const _filled = <IconData>[
     Icons.home_rounded,
+    Icons.chat_bubble_rounded,
     Icons.cloud_upload_rounded,
     Icons.calendar_month_rounded,
     Icons.bar_chart_rounded,
@@ -140,7 +142,7 @@ class AppBottomNav extends StatelessWidget {
             ),
             child: Row(
               children: [
-                for (var i = 0; i < 5; i++)
+                for (var i = 0; i < labels.length; i++)
                   Expanded(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,

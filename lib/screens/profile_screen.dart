@@ -4,7 +4,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_custom_tabs/flutter_custom_tabs.dart' as custom_tabs;
 import '../services/auth_provider.dart';
 import '../services/api_service.dart';
-import '../services/payment_gate.dart';
 import '../providers/language_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
@@ -214,15 +213,13 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
   }
 
   Future<void> _connectYoutube() async {
-    // Not paid yet (Rs1 plan / diamond pack): the channel page must not open. Shows the Rs1 popup instead.
-    if (!await PaymentGate.instance.ensureUnlocked(context)) return;
     try {
       final res = await ApiService.instance.getYoutubeOAuthUrl();
       if (res['url'] != null) await _launchOAuth(res['url']);
     } catch (e) {
       if (!mounted) return;
       if (e is ApiException && e.code == 'PAYMENT_REQUIRED') {
-        await PaymentGate.instance.ensureUnlocked(context); // backend says "not paid" -> same popup
+        showApiError(context, e);
       } else {
         showApiError(context, e);
       }
@@ -633,10 +630,9 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
                 () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MyVideosScreen()))),
           ]),
           const SizedBox(height: 20),
-          // Subscription & Wallet comes FIRST, Buy Diamonds second.
+          // Credits and wallet.
           _menuCard([
-            // "Buy Diamonds" is now "Subscription" (plans / diamond packs).
-            _menuRow(Icons.workspace_premium_rounded, 'Subscription', AppColors.diamond,
+            _menuRow(Icons.bolt_rounded, 'Credit Store', AppColors.diamond,
                 () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DiamondStoreScreen()))),
             _divider(),
             // Wallet + transactions + purchases + refund logs, all in one page.

@@ -7,7 +7,6 @@ import '../services/api_service.dart';
 import '../services/push_service.dart';
 import '../widgets/common.dart';
 import '../widgets/app_decor.dart';
-import '../widgets/app_popups.dart';
 import '../providers/language_provider.dart';
 import 'username_setup_screen.dart';
 import 'dashboard_screen.dart';
@@ -94,11 +93,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (isLogin) {
         await auth.emailLogin(email: email, password: _passwordCtrl.text);
       } else {
-        // The design has no name field: use the part before "@" (the username is
-        // chosen on the next screen anyway).
         await auth.emailSignup(name: email.split('@').first, email: email, password: _passwordCtrl.text);
-        // New account -> Rs1 payment -> connect channel -> welcome (shown on the dashboard).
-        await markOnboardingPending(auth.user);
       }
       if (!mounted) return;
       PushService.initAfterLogin();
@@ -117,14 +112,11 @@ class _LoginScreenState extends State<LoginScreen> {
     final auth = context.read<AuthProvider>();
     try {
       await auth.googleLogin();
-      // Google: the new-user flow starts only if the account was created just now.
-      final created = DateTime.tryParse('${auth.user?['createdAt'] ?? ''}');
-      if (created != null && DateTime.now().difference(created).inMinutes.abs() < 10) {
-        await markOnboardingPending(auth.user);
-      }
       if (!mounted) return;
       PushService.initAfterLogin();
-      _goNext(auth.user);
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const DashboardScreen()),
+      );
     } catch (e) {
       if (mounted) showApiError(context, e);
     } finally {
@@ -250,58 +242,25 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: const TextStyle(color: UiColors.plum, fontSize: 30, fontWeight: FontWeight.w800)),
             const SizedBox(height: 14),
 
-            TextFormField(
-              controller: _emailCtrl,
-              keyboardType: TextInputType.emailAddress,
-              autocorrect: false,
-              decoration: _dec('Email', Icons.mail_outline_rounded),
-              validator: (v) {
-                if (v == null || v.trim().isEmpty) return context.tr('enter_your_email_error');
-                if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v.trim())) return context.tr('enter_valid_email_error');
-                return null;
-              },
-            ),
-            const SizedBox(height: 12),
-
-            TextFormField(
-              controller: _passwordCtrl,
-              obscureText: obscurePassword,
-              decoration: _dec('Password', Icons.lock_rounded,
-                  suffix: _eye(obscurePassword, () => setState(() => obscurePassword = !obscurePassword))),
-              validator: (v) => (v == null || v.length < 6) ? context.tr('password_min_length_error') : null,
-            ),
-
-            if (!isLogin) ...[
-              const SizedBox(height: 12),
+            if (isLogin) ...[
               TextFormField(
-                controller: _confirmCtrl,
-                obscureText: obscureConfirm,
-                decoration: _dec('Confirm Password', Icons.lock_rounded,
-                    suffix: _eye(obscureConfirm, () => setState(() => obscureConfirm = !obscureConfirm))),
-                validator: (v) => v != _passwordCtrl.text ? 'Passwords do not match' : null,
+                controller: _emailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                decoration: _dec('Email', Icons.mail_outline_rounded),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return context.tr('enter_your_email_error');
+                  if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v.trim())) return context.tr('enter_valid_email_error');
+                  return null;
+                },
               ),
               const SizedBox(height: 12),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => detailsCorrect = !detailsCorrect),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: Checkbox(
-                        value: detailsCorrect,
-                        onChanged: (v) => setState(() => detailsCorrect = v ?? false),
-                        activeColor: UiColors.plum,
-                        side: const BorderSide(color: UiColors.plum, width: 1.4),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    const Text('All details correct', style: TextStyle(color: _hintColor, fontSize: 13, fontWeight: FontWeight.w700)),
-                  ],
-                ),
+              TextFormField(
+                controller: _passwordCtrl,
+                obscureText: obscurePassword,
+                decoration: _dec('Password', Icons.lock_rounded,
+                    suffix: _eye(obscurePassword, () => setState(() => obscurePassword = !obscurePassword))),
+                validator: (v) => (v == null || v.length < 6) ? context.tr('password_min_length_error') : null,
               ),
             ],
 
@@ -315,20 +274,27 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
 
-            SizedBox(height: isLogin ? 8 : 18),
-            AppAuthButton(
-              label: isLogin ? 'Login' : 'Sign Up',
-              loading: loading,
-              onPressed: _submitEmailAuth,
-            ),
+            if (isLogin) ...[
+              const SizedBox(height: 8),
+              AppAuthButton(
+                label: 'Login',
+                loading: loading,
+                onPressed: _submitEmailAuth,
+              ),
+            ] else ...[
+              const SizedBox(height: 18),
+              _googleButton(),
+            ],
             if (slowServerHint != null) ...[
               const SizedBox(height: 10),
               Center(child: Text(slowServerHint!, style: const TextStyle(color: UiColors.textDim, fontSize: 12), textAlign: TextAlign.center)),
             ],
-            const SizedBox(height: 12),
-            const Center(child: Text('Or login with', style: TextStyle(color: _hintColor, fontSize: 12, fontWeight: FontWeight.w700))),
-            const SizedBox(height: 12),
-            _googleButton(),
+            if (isLogin) ...[
+              const SizedBox(height: 12),
+              const Center(child: Text('Or login with', style: TextStyle(color: _hintColor, fontSize: 12, fontWeight: FontWeight.w700))),
+              const SizedBox(height: 12),
+              _googleButton(),
+            ],
             const SizedBox(height: 16),
 
             Center(

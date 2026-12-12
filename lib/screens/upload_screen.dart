@@ -4,6 +4,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/api_service.dart';
 import '../services/payment_gate.dart';
+import 'diamond_store_screen.dart';
+import 'live_plans_screen.dart';
 import '../theme/app_theme.dart';
 import '../providers/language_provider.dart';
 import '../widgets/common.dart';
@@ -11,7 +13,6 @@ import '../widgets/brand_icons.dart';
 import '../widgets/custom_dropdown.dart';
 import '../widgets/app_brand_background.dart';
 // ₹1 offer popup (again only when the user tries to upload / generate with no credits, max once per 24h)
-import '../widgets/subscription_offer.dart';
 
 class UploadScreen extends StatefulWidget {
   final bool embedded;
@@ -176,11 +177,36 @@ class _UploadScreenState extends State<UploadScreen> {
   // (only if eligible, max once per 24h). Returns true when the user went to pay, so the caller can stop.
   Future<bool> _offerIfNoCredits(Object e) async {
     if (e is ApiException && e.code == 'INSUFFICIENT_DIAMONDS' && mounted) {
-      final started = await showSubscriptionOfferIfNeeded(context);
-      if (started) _loadInitialData();
-      return started;
+      await _showUploadOptions();
+      return true;
     }
     return false;
+  }
+
+  Future<void> _showUploadOptions() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Free Uploads Khatam Ho Gaye'),
+        content: const Text('Credit Lo Ya Live Plan Lo'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DiamondStoreScreen()));
+            },
+            child: const Text('Credit Store'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LivePlansScreen()));
+            },
+            child: const Text('Live Plans'),
+          ),
+        ],
+      ),
+    );
   }
 
   // ---------------- Video pickers ----------------
@@ -597,9 +623,6 @@ class _UploadScreenState extends State<UploadScreen> {
 
   // ---------------- Submit (single video -> /videos/upload, batch -> /videos/bulk-upload) ----------------
   Future<void> _submit() async {
-    // Last guard: not paid -> Rs1 popup, nothing is uploaded.
-    if (!await PaymentGate.instance.ensureUnlocked(context)) return;
-    if (!mounted) return;
     if (videos.isEmpty) {
       showToast(context, context.tr('up_select_video_error'), isError: true);
       return;
@@ -608,22 +631,15 @@ class _UploadScreenState extends State<UploadScreen> {
       showToast(context, context.tr('up_select_platform_error'), isError: true);
       return;
     }
+    if (freeUploadsRemaining <= 0 && diamondBalance < _diamondCostPerUpload) {
+      await _showUploadOptions();
+      return;
+    }
     // Title is optional now: an empty title / description / tags is created by the AI from the video itself
     // (backend utils/videoAnalyzer.js), for single and bulk uploads.
     if (scheduleEnabled && scheduledAt == null && !autoSlotting) {
       showToast(context, context.tr('up_pick_schedule_error'), isError: true);
       return;
-    }
-
-    // ⚠️ NEW: no plan uploads left AND not enough diamonds for even one upload -> show the ₹1 offer
-    // (once per 24h, only if eligible). If the user starts paying we stop here; otherwise the normal
-    // "not enough credits" message below is shown.
-    if (freeUploadsRemaining <= 0 && diamondBalance < _diamondCostPerUpload) {
-      final started = await showSubscriptionOfferIfNeeded(context);
-      if (started) {
-        _loadInitialData();
-        return;
-      }
     }
 
     final proceed = await _confirmCreditUsage();
@@ -699,7 +715,7 @@ class _UploadScreenState extends State<UploadScreen> {
         _resetForm();
         if (wasLastFree && mounted) {
           await Future.delayed(const Duration(milliseconds: 900));
-          if (mounted) await showSubscriptionOfferIfNeeded(context, force: true);
+          if (mounted) await _showUploadOptions();
           if (mounted) _loadInitialData();
         }
       } else {
@@ -757,7 +773,7 @@ class _UploadScreenState extends State<UploadScreen> {
           _resetForm();
           if (wasLastFreeBulk && mounted) {
             await Future.delayed(const Duration(milliseconds: 900));
-            if (mounted) await showSubscriptionOfferIfNeeded(context, force: true);
+            if (mounted) await _showUploadOptions();
             if (mounted) _loadInitialData();
           }
         } else {
@@ -769,9 +785,9 @@ class _UploadScreenState extends State<UploadScreen> {
         }
       }
     } catch (e) {
-      // Backend says "not paid" -> same Rs1 popup.
+      // The backend remains authoritative for paywall enforcement.
       if (e is ApiException && e.code == 'PAYMENT_REQUIRED') {
-        if (mounted) await PaymentGate.instance.ensureUnlocked(context);
+        if (mounted) showUploadError(context, e);
         return;
       }
       // Insufficient credits from the server -> ₹1 offer first (if eligible / not shown in the last 24h),
@@ -1050,7 +1066,10 @@ class _UploadScreenState extends State<UploadScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: TextButton.icon(
-              onPressed: (videos.length >= 100 || PaymentGate.instance.locked) ? null : _pickMoreVideos,
+                onPressed: (videos.length >= 100 ||
+                    (PaymentGate.instance.locked && freeUploadsRemaining <= 0 && diamondBalance < _diamondCostPerUpload))
+                  ? null
+                  : _pickMoreVideos,
               icon: const Icon(Icons.layers_rounded, size: 18),
               label: Text(context.tr('up_bulk_btn')),
             ),
@@ -1059,7 +1078,7 @@ class _UploadScreenState extends State<UploadScreen> {
       ),
       body: loadingConnections
           ? const LoadingView()
-          : PaymentGate.instance.locked
+          : PaymentGate.instance.locked && freeUploadsRemaining <= 0 && diamondBalance < _diamondCostPerUpload
               ? LockedFeatureView(
                   title: 'Uploads are locked',
                   message: 'Pay once to unlock video uploads, scheduling and channel connect.',
