@@ -18,9 +18,10 @@ import 'gift_code_screen.dart';
 import 'notifications_screen.dart';
 import 'admin_screen.dart';
 import 'refer_earn_screen.dart';
+import 'live_plans_screen.dart';
+import 'channel_connect_screen.dart';
 import 'about_screen.dart';
 import 'privacy_policy_screen.dart';
-import 'rate_us_screen.dart';
 import 'settings_screen.dart';
 import 'ai_ideas_screen.dart';
 import 'ai_title_description_screen.dart';
@@ -56,12 +57,14 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
   Map<String, dynamic>? _liveChannel;
   bool _loadingChannel = false;
   bool _liveChannelFetchFailed = false;
+  int _freeUploadsRemaining = 3;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _refreshChannel());
+    _loadFreeUploads();
     _loadMetaStatus();
   }
 
@@ -85,6 +88,14 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
     await context.read<AuthProvider>().refreshUser();
     if (!mounted) return;
     await _loadLiveChannel();
+  }
+
+  Future<void> _loadFreeUploads() async {
+    try {
+      final response = await ApiService.instance.dashboard();
+      final remaining = (response['data']?['remainingFreeUploads'] as num?)?.toInt();
+      if (mounted && remaining != null) setState(() => _freeUploadsRemaining = remaining.clamp(0, 3));
+    } catch (_) {}
   }
 
   Future<void> _loadMetaStatus() async {
@@ -213,17 +224,10 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
   }
 
   Future<void> _connectYoutube() async {
-    try {
-      final res = await ApiService.instance.getYoutubeOAuthUrl();
-      if (res['url'] != null) await _launchOAuth(res['url']);
-    } catch (e) {
-      if (!mounted) return;
-      if (e is ApiException && e.code == 'PAYMENT_REQUIRED') {
-        showApiError(context, e);
-      } else {
-        showApiError(context, e);
-      }
-    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const ChannelConnectScreen(isFirstTime: false),
+    ));
+    if (mounted) _refreshChannel();
   }
 
   // ⚠️ CHANGED: also an app sheet now (same fix as _openSupport).
@@ -630,11 +634,9 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
                 () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MyVideosScreen()))),
           ]),
           const SizedBox(height: 20),
-          // Credits and wallet.
+          _subscriptionCard(),
+          const SizedBox(height: 12),
           _menuCard([
-            _menuRow(Icons.bolt_rounded, 'Credit Store', AppColors.diamond,
-                () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DiamondStoreScreen()))),
-            _divider(),
             // Wallet + transactions + purchases + refund logs, all in one page.
             _menuRow(Icons.account_balance_wallet_rounded, context.tr('subscription_wallet'), AppColors.purple,
                 () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WalletScreen()))),
@@ -663,9 +665,6 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
             _menuRow(Icons.privacy_tip_rounded, context.tr('privacy_policy'), AppColors.purple,
                 () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()))),
             _divider(),
-            _menuRow(Icons.star_rounded, context.tr('rate_us'), AppColors.diamond,
-                () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RateUsScreen()))),
-            _divider(),
             _menuRow(Icons.settings_rounded, context.tr('settings_menu'), AppColors.purple,
                 () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()))),
           ]),
@@ -680,6 +679,41 @@ class _ProfileScreenState extends State<ProfileScreen> with WidgetsBindingObserv
     // wrapper is only used when the screen is opened on its own.
     if (widget.embedded) return scaffold;
     return AppBrandBackground(watermarkWhenNormal: false, child: scaffold);
+  }
+
+  Widget _subscriptionCard() {
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Subscription', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 3),
+          const Text('Free Plan - 3 Free Uploads'),
+          const SizedBox(height: 12),
+          const Row(children: [Expanded(child: Text('Current Plan')), Text('Free', style: TextStyle(fontWeight: FontWeight.w700))]),
+          const SizedBox(height: 6),
+          Row(children: [const Expanded(child: Text('Free Uploads Left')), Text('$_freeUploadsRemaining / 3', style: const TextStyle(fontWeight: FontWeight.w700))]),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DiamondStoreScreen())),
+                icon: const Icon(Icons.bolt_rounded),
+                label: const Text('View Plans'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LivePlansScreen())),
+                icon: const Icon(Icons.podcasts_rounded),
+                label: const Text('Live Stream Plans'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   // White card (radius 20, soft shadow). The inner Material keeps the

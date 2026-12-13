@@ -6,6 +6,11 @@ import '../services/security_service.dart';
 import '../services/storage_service.dart';
 
 class AuthProvider extends ChangeNotifier {
+  static const youtubeScopes = <String>[
+    'https://www.googleapis.com/auth/youtube.upload',
+    'https://www.googleapis.com/auth/youtube.readonly',
+  ];
+
   final ApiService _api = ApiService.instance;
 
   // google_sign_in v7 is a singleton — no more `GoogleSignIn(...)` constructor.
@@ -136,6 +141,15 @@ class AuthProvider extends ChangeNotifier {
       await StorageService.recordAuthFailure();
       rethrow;
     }
+  }
+
+  Future<String> authorizeYoutubeChannel() async {
+    await _ensureGoogleSignInInitialized();
+    final account = await _googleSignIn.authenticate();
+    final authorization = await account.authorizationClient.authorizeScopes(youtubeScopes);
+    final accessToken = authorization.accessToken;
+    if (accessToken.isEmpty) throw Exception('Google did not return a YouTube access token.');
+    return accessToken;
   }
 
   Future<void> setupUsername({required String username, required String language, String? avatar}) async {

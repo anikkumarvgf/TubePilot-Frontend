@@ -8,7 +8,7 @@
 ///   instead of hardcoding English text directly.
 ///
 /// SCOPE: covers Settings, Profile, Username Setup, Drive Folder Picker,
-/// Meta Page Picker, Preview, Rate Us, Splash, Delete Account, Drive
+/// Meta Page Picker, Preview, Splash, Delete Account, Drive
 /// Settings, Notifications, Privacy Policy (title only — body kept in
 /// English, see note in privacy_policy_screen.dart), Refer & Earn, Wallet,
 /// Onboarding, Diamond Store, Login, Dashboard, and About screens.
@@ -381,7 +381,6 @@ class AppStrings {
     'admin_panel': {'en': 'Admin Panel', 'hi': 'एडमिन पैनल', 'hinglish': 'Admin Panel', 'ta': 'நிர்வாக பலகம்', 'bn': 'অ্যাডমিন প্যানেল', 'mr': 'अ‍ॅडमिन पॅनल', 'ur': 'ایڈمن پینل'},
     'about': {'en': 'About', 'hi': 'हमारे बारे में', 'hinglish': 'About', 'ta': 'எங்களைப் பற்றி', 'bn': 'সম্পর্কে', 'mr': 'आमच्याबद्दल', 'ur': 'کے بارے میں'},
     'privacy_policy': {'en': 'Privacy Policy', 'hi': 'गोपनीयता नीति', 'hinglish': 'Privacy Policy', 'ta': 'தனியுரிமைக் கொள்கை', 'bn': 'গোপনীয়তা নীতি', 'mr': 'गोपनीयता धोरण', 'ur': 'رازداری کی پالیسی'},
-    'rate_us': {'en': 'Rate Us', 'hi': 'हमें रेट करें', 'hinglish': 'Rate Us', 'ta': 'எங்களை மதிப்பிடுங்கள்', 'bn': 'আমাদের রেট করুন', 'mr': 'आम्हाला रेट करा', 'ur': 'ہمیں ریٹ کریں'},
     'settings_menu': {'en': 'Settings', 'hi': 'सेटिंग्स', 'hinglish': 'Settings', 'ta': 'அமைப்புகள்', 'bn': 'সেটিংস', 'mr': 'सेटिंग्ज', 'ur': 'ترتیبات'},
 
     // ================= Username setup screen =================
@@ -463,25 +462,8 @@ class AppStrings {
 
     // ================= Preview screen =================
 
-    // ================= Rate Us screen =================
-    'rate_us_title': {'en': 'Rate Us', 'hi': 'हमें रेट करें', 'hinglish': 'Rate Us', 'ta': 'எங்களை மதிப்பிடுங்கள்', 'bn': 'আমাদের রেট করুন', 'mr': 'आम्हाला रेट करा', 'ur': 'ہمیں ریٹ کریں'},
-    'enjoying_app': {'en': 'Enjoying Tube Pilot?', 'hi': 'Tube Pilot का मज़ा आ रहा है?', 'hinglish': 'Tube Pilot use karke maza aa raha hai?', 'ta': 'Tube Pilot பயன்படுத்த மகிழ்ச்சியாக உள்ளதா?', 'bn': 'Tube Pilot ব্যবহার করে আনন্দ পাচ্ছেন?', 'mr': 'Tube Pilot वापरून मजा येत आहे का?', 'ur': 'Tube Pilot استعمال کر کے مزہ آ رہا ہے؟'},
-    'let_us_know': {'en': "Let us know how we're doing", 'hi': 'हमें बताएं हम कैसा कर रहे हैं', 'hinglish': 'Humein bataiye hum kaisa kar rahe hain', 'ta': 'நாங்கள் எப்படி செய்கிறோம் என்று சொல்லுங்கள்', 'bn': 'আমরা কেমন করছি জানান', 'mr': 'आम्ही कसे करत आहोत ते सांगा', 'ur': 'ہمیں بتائیں ہم کیسا کر رہے ہیں'},
-    'your_review': {'en': 'Your Review', 'hi': 'आपका रिव्यू', 'hinglish': 'Aapka Review', 'ta': 'உங்கள் மதிப்பாய்வு', 'bn': 'আপনার রিভিউ', 'mr': 'तुमचे रिव्ह्यू', 'ur': 'آپ کا جائزہ'},
-    'ai_writing_suggestion': {'en': 'AI writing a suggestion...', 'hi': 'AI सुझाव लिख रहा है...', 'hinglish': 'AI suggestion likh raha hai...', 'ta': 'AI ஒரு பரிந்துரையை எழுதுகிறது...', 'bn': 'AI একটি পরামর্শ লিখছে...', 'mr': 'AI सूचना लिहित आहे...', 'ur': 'AI ایک تجویز لکھ رہا ہے...'},
-    'review_hint': {'en': 'Select a star rating to auto-fill, or write your own review...', 'hi': 'ऑटो-फिल के लिए स्टार रेटिंग चुनें, या अपना रिव्यू लिखें...', 'hinglish': 'Auto-fill ke liye star rating select karein, ya khud review likhein...', 'ta': 'தானாக நிரப்ப நட்சத்திர மதிப்பீட்டைத் தேர்ந்தெடுக்கவும், அல்லது உங்கள் சொந்த மதிப்பாய்வை எழுதவும்...', 'bn': 'অটো-ফিলের জন্য স্টার রেটিং নির্বাচন করুন, বা নিজের রিভিউ লিখুন...', 'mr': 'ऑटो-फिलसाठी स्टार रेटिंग निवडा, किंवा स्वतःचे रिव्ह्यू लिहा...', 'ur': 'آٹو فل کے لیے سٹار ریٹنگ منتخب کریں، یا اپنا جائزہ لکھیں...'},
-    'your_email': {'en': 'Your Email', 'hi': 'आपका ईमेल', 'hinglish': 'Aapka Email', 'ta': 'உங்கள் மின்னஞ்சல்', 'bn': 'আপনার ইমেল', 'mr': 'तुमचा ईमेल', 'ur': 'آپ کا ای میل'},
-    'save_rating': {'en': 'Save Rating', 'hi': 'रेटिंग सेव करें', 'hinglish': 'Rating Save karein', 'ta': 'மதிப்பீட்டை சேமி', 'bn': 'রেটিং সেভ করুন', 'mr': 'रेटिंग सेव्ह करा', 'ur': 'ریٹنگ محفوظ کریں'},
-    'select_star_first_error': {'en': 'Please select a star rating first', 'hi': 'कृपया पहले एक स्टार रेटिंग चुनें', 'hinglish': 'Pehle ek star rating select karein', 'ta': 'முதலில் ஒரு நட்சத்திர மதிப்பீட்டைத் தேர்ந்தெடுக்கவும்', 'bn': 'প্রথমে একটি স্টার রেটিং নির্বাচন করুন', 'mr': 'कृपया आधी स्टार रेटिंग निवडा', 'ur': 'براہ کرم پہلے سٹار ریٹنگ منتخب کریں'},
-    'thanks_for_feedback': {'en': 'Thanks for your feedback!', 'hi': 'आपकी प्रतिक्रिया के लिए धन्यवाद!', 'hinglish': 'Aapke feedback ke liye dhanyawaad!', 'ta': 'உங்கள் கருத்துக்கு நன்றி!', 'bn': 'আপনার মতামতের জন্য ধন্যবাদ!', 'mr': 'तुमच्या अभिप्रायाबद्दल धन्यवाद!', 'ur': 'آپ کے تاثرات کا شکریہ!'},
-    'close': {'en': 'Close', 'hi': 'बंद करें', 'hinglish': 'Close karein', 'ta': 'மூடு', 'bn': 'বন্ধ করুন', 'mr': 'बंद करा', 'ur': 'بند کریں'},
-    'star_poor': {'en': 'Poor', 'hi': 'खराब', 'hinglish': 'Poor', 'ta': 'மோசம்', 'bn': 'খারাপ', 'mr': 'वाईट', 'ur': 'خراب'},
-    'star_fair': {'en': 'Fair', 'hi': 'ठीक-ठाक', 'hinglish': 'Fair', 'ta': 'சரியானது', 'bn': 'মোটামুটি', 'mr': 'ठीक', 'ur': 'ٹھیک'},
-    'star_good': {'en': 'Good', 'hi': 'अच्छा', 'hinglish': 'Good', 'ta': 'நல்லது', 'bn': 'ভালো', 'mr': 'चांगले', 'ur': 'اچھا'},
-    'star_great': {'en': 'Great', 'hi': 'बहुत अच्छा', 'hinglish': 'Great', 'ta': 'சிறப்பானது', 'bn': 'দারুণ', 'mr': 'उत्तम', 'ur': 'زبردست'},
-    'star_excellent': {'en': 'Excellent', 'hi': 'उत्कृष्ट', 'hinglish': 'Excellent', 'ta': 'சிறந்தது', 'bn': 'চমৎকার', 'mr': 'उत्कृष्ट', 'ur': 'بہترین'},
-
     // ================= Splash screen =================
+    'close': {'en': 'Close', 'hi': 'बंद करें', 'hinglish': 'Close karein', 'ta': 'மூடு', 'bn': 'বন্ধ করুন', 'mr': 'बंद करा', 'ur': 'بند کریں'},
     'setting_things_up': {'en': 'Setting things up...', 'hi': 'चीज़ें सेट की जा रही हैं...', 'hinglish': 'Cheezein set ho rahi hain...', 'ta': 'அமைத்துக்கொண்டிருக்கிறோம்...', 'bn': 'জিনিসগুলো সেট করা হচ্ছে...', 'mr': 'गोष्टी सेट केल्या जात आहेत...', 'ur': 'چیزیں سیٹ کی جا رہی ہیں...'},
     'powered_by': {'en': 'Powered by Bharat Cloud Technology', 'hi': 'Bharat Cloud Technology द्वारा संचालित', 'hinglish': 'Bharat Cloud Technology dwara powered', 'ta': 'Bharat Cloud Technology மூலம் இயக்கப்படுகிறது', 'bn': 'Bharat Cloud Technology দ্বারা চালিত', 'mr': 'Bharat Cloud Technology द्वारे समर्थित', 'ur': 'Bharat Cloud Technology کے زیر اہتمام'},
 

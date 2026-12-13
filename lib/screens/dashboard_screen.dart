@@ -17,8 +17,6 @@ import '../widgets/app_nav.dart';
 import '../widgets/app_popups.dart';
 // Milestone achievement popup (subscribers / views card)
 import '../widgets/milestone_popup.dart';
-import '../widgets/chat_trail.dart';
-import 'chat_screen.dart';
 import 'upload_screen.dart';
 import 'upcoming_screen.dart';
 import 'analytics_screen.dart';
@@ -26,7 +24,6 @@ import 'profile_screen.dart';
 // Premium tile opens the Buy Diamonds screen
 import 'diamond_store_screen.dart';
 import 'notifications_screen.dart';
-import 'rate_us_screen.dart';
 import 'ai_ideas_screen.dart';
 import 'ai_title_description_screen.dart';
 import 'channel_audit_screen.dart';
@@ -46,11 +43,6 @@ const double _kScreenPadding = 16;
 
 /// Gap between card rows.
 const double _kRowGap = 14;
-
-/// "Cover" shown over the dashboard right after sign-up until the onboarding popups are done.
-class DashboardCover {
-  static final ValueNotifier<bool> notifier = ValueNotifier<bool>(false);
-}
 
 /// COMPULSORY channel connect for new users: a full-screen block over the chat AND the dashboard.
 /// It stays until the YouTube channel is connected (the user cannot go back, swipe or use the tabs).
@@ -78,47 +70,9 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  // The tab index and the bottom bar live in AppNav / main.dart (one bar for the
-  // whole app). This screen only shows the selected tab's content.
-  // Page 0 = dashboard, page 1 = AI chat.
-  final PageController _pages = PageController(initialPage: 0);
-
-  // Keep the selected tab in sync when the user swipes between Home and Chat.
-  void _syncBar() {
-    if (AppNav.instance.tab > 1 || !_pages.hasClients) return;
-    AppNav.instance.setTab((_pages.page ?? 0) < 0.5 ? 0 : 1);
-  }
-
-  bool _showTrail = false; // true while the mock swipe demo plays
-  int _lastTab = 0;
-
   void _onNav() {
     if (!mounted) return;
-    if (AppNav.instance.tab != _lastTab && _pages.hasClients) {
-      _pages.jumpToPage(AppNav.instance.tab == 1 ? 1 : 0);
-    }
-    _lastTab = AppNav.instance.tab;
     setState(() {});
-  }
-
-  void _goDashboard() => _pages.animateToPage(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-
-  // Shown ONCE: the chat slides over to the dashboard and back by itself (a real swipe,
-  // played for the user) with a small caption, so the user learns the gesture.
-  Future<void> _runSwipeDemo() async {
-    await Future.delayed(widget.freshSignup ? const Duration(seconds: 12) : const Duration(milliseconds: 1600));
-    if (!mounted || !await ChatSwipeTrail.shouldShow()) return;
-    if (DashboardCover.notifier.value || AppNav.instance.tab != 0 || !_pages.hasClients) return;
-    await ChatSwipeTrail.markSeen();
-    setState(() => _showTrail = true);
-    await Future.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
-    await _pages.animateToPage(1, duration: const Duration(milliseconds: 1100), curve: Curves.easeInOut);
-    await Future.delayed(const Duration(milliseconds: 1500));
-    if (!mounted) return;
-    await _pages.animateToPage(0, duration: const Duration(milliseconds: 1100), curve: Curves.easeInOut);
-    await Future.delayed(const Duration(milliseconds: 800));
-    if (mounted) setState(() => _showTrail = false);
   }
 
   @override
@@ -127,10 +81,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     AppNav.instance.setTab(0);
     AppNav.instance.addListener(_onNav);
     AppNav.instance.setDashboardMounted(true);
-    DashboardCover.notifier.value = widget.freshSignup;
-    _lastTab = AppNav.instance.tab;
-    _pages.addListener(_syncBar);
-    _runSwipeDemo();
   }
 
   @override
@@ -141,8 +91,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   void dispose() {
-    _pages.removeListener(_syncBar);
-    _pages.dispose();
     AppNav.instance.removeListener(_onNav);
     AppNav.instance.dashboardRoute = null;
     AppNav.instance.setDashboardMounted(false);
@@ -182,28 +130,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Scaffold(
           backgroundColor: Colors.transparent,
           extendBody: false,
-          body: Stack(children: [
-          PageView(
-            controller: _pages,
-            allowImplicitScrolling: true,
-            physics: AppNav.instance.tab <= 1 ? const PageScrollPhysics() : const NeverScrollableScrollPhysics(),
-            children: [
-              Stack(
-                children: [
-                  IndexedStack(index: AppNav.instance.tab < 2 ? 0 : AppNav.instance.tab - 1, children: screens),
-                  if (_showTrail) const Positioned(top: 60, left: 0, right: 0, child: IgnorePointer(child: ChatDemoCaption())),
-                  ValueListenableBuilder<bool>(
-                    valueListenable: DashboardCover.notifier,
-                    builder: (_, on, __) => on
-                        ? const Positioned.fill(child: ColoredBox(color: Color(0xFFFAF8FF)))
-                        : const SizedBox.shrink(),
-                  ),
-                ],
-              ),
-              ChatScreen(onBack: _goDashboard),
-            ],
-          ),
-          ]),
+          body: IndexedStack(index: AppNav.instance.tab, children: screens),
           // No bottomNavigationBar here: the bar is drawn once in main.dart
           // (MaterialApp.builder), so it also shows on pushed screens.
         ),
@@ -337,18 +264,13 @@ class _DashboardHomeState extends State<_DashboardHome> with WidgetsBindingObser
     _load().then((_) async {
       if (!mounted) return;
 
-      DashboardCover.notifier.value = false;
       await _maybeShowFirstPublishReferral();
       if (!mounted) return;
 
-      // Milestone popup has priority. If a milestone card was shown, skip
-      // Rate Us and the AI Idea popup this time — no dialog on top of another.
+      // Milestone popup has priority over the AI Idea popup.
       final shownMilestone = await MilestonePopup.checkAndShow(context);
       if (!mounted || shownMilestone) return;
 
-      // Wait for Rate Us to close first, so the Idea popup never opens on top of it.
-      await maybeShowRateUsPopup(context);
-      if (!mounted) return;
       await Future.delayed(const Duration(milliseconds: 500));
       if (!mounted) return;
       await _maybeShowIdeaPopup();

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../providers/language_provider.dart';
 import 'common.dart';
 import 'competitor_widgets.dart' show fmtCount, timeAgo;
+import '../screens/channel_connect_screen.dart';
 
 /// Shared by Video SEO Optimizer and Visual Analyzer (UPDATE14).
 /// Channel card + All Videos / Shorts tabs + search + sort + the user's
@@ -72,13 +72,10 @@ class _ChannelVideoListState extends State<ChannelVideoList> {
   }
 
   Future<void> _reconnect() async {
-    try {
-      final res = await ApiService.instance.getYoutubeOAuthUrl();
-      final url = (res['url'] ?? '').toString();
-      if (url.isNotEmpty) await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    } catch (e) {
-      if (mounted) showApiError(context, e);
-    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const ChannelConnectScreen(isFirstTime: false),
+    ));
+    if (mounted) _load();
   }
 
   List<Map<String, dynamic>> get _shown {

@@ -10,6 +10,7 @@ import '../widgets/app_decor.dart';
 import '../providers/language_provider.dart';
 import 'username_setup_screen.dart';
 import 'dashboard_screen.dart';
+import 'channel_connect_screen.dart';
 
 /// Login + Sign Up (one screen, two modes) - layout follows the UPDATED UI design:
 /// light page with faint play-icon pattern + big plum "Hello!", light rounded sheet with pill fields.
@@ -25,10 +26,10 @@ class _LoginScreenState extends State<LoginScreen> {
   bool googleLoading = false;
   bool obscurePassword = true;
   bool obscureConfirm = true;
-  bool detailsCorrect = false;
   String? slowServerHint;
   Timer? _slowHintTimer;
 
+  final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
@@ -56,6 +57,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _slowHintTimer?.cancel();
+    _nameCtrl.dispose();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     _confirmCtrl.dispose();
@@ -65,25 +67,24 @@ class _LoginScreenState extends State<LoginScreen> {
   void _switchMode() {
     setState(() {
       isLogin = !isLogin;
-      detailsCorrect = false;
       _confirmCtrl.clear();
       _formKey.currentState?.reset();
     });
   }
 
-  void _goNext(Map<String, dynamic>? user) {
+  void _goNext(Map<String, dynamic>? user, {required bool freshSignup}) {
     final username = user?['username'];
     Navigator.of(context).pushReplacement(MaterialPageRoute(
-      builder: (_) => (username == null || username == '') ? const UsernameSetupScreen() : const DashboardScreen(),
+      builder: (_) => (freshSignup || username == null || username == '')
+          ? UsernameSetupScreen(freshSignup: freshSignup)
+          : freshSignup
+              ? const ChannelConnectScreen(isFirstTime: true)
+              : const DashboardScreen(),
     ));
   }
 
   Future<void> _submitEmailAuth() async {
     if (!_formKey.currentState!.validate()) return;
-    if (!isLogin && !detailsCorrect) {
-      showToast(context, 'Please tick "All details correct"', isError: true);
-      return;
-    }
     FocusScope.of(context).unfocus();
     setState(() => loading = true);
     _startSlowHintTimer();
@@ -93,11 +94,11 @@ class _LoginScreenState extends State<LoginScreen> {
       if (isLogin) {
         await auth.emailLogin(email: email, password: _passwordCtrl.text);
       } else {
-        await auth.emailSignup(name: email.split('@').first, email: email, password: _passwordCtrl.text);
+        await auth.emailSignup(name: _nameCtrl.text.trim(), email: email, password: _passwordCtrl.text);
       }
       if (!mounted) return;
       PushService.initAfterLogin();
-      _goNext(auth.user);
+      _goNext(auth.user, freshSignup: !isLogin);
     } catch (e) {
       if (mounted) showApiError(context, e);
     } finally {
@@ -114,9 +115,9 @@ class _LoginScreenState extends State<LoginScreen> {
       await auth.googleLogin();
       if (!mounted) return;
       PushService.initAfterLogin();
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const DashboardScreen()),
-      );
+      final createdAt = DateTime.tryParse('${auth.user?['createdAt'] ?? ''}');
+      final freshSignup = createdAt != null && DateTime.now().difference(createdAt).inMinutes.abs() < 10;
+      _goNext(auth.user, freshSignup: freshSignup);
     } catch (e) {
       if (mounted) showApiError(context, e);
     } finally {
@@ -242,25 +243,44 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: const TextStyle(color: UiColors.plum, fontSize: 30, fontWeight: FontWeight.w800)),
             const SizedBox(height: 14),
 
-            if (isLogin) ...[
+            if (!isLogin) ...[
               TextFormField(
-                controller: _emailCtrl,
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                decoration: _dec('Email', Icons.mail_outline_rounded),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) return context.tr('enter_your_email_error');
-                  if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v.trim())) return context.tr('enter_valid_email_error');
-                  return null;
-                },
+                controller: _nameCtrl,
+                textCapitalization: TextCapitalization.words,
+                decoration: _dec('Full Name', Icons.person_outline_rounded),
+                validator: (v) => v == null || v.trim().isEmpty ? 'Enter your full name' : null,
               ),
               const SizedBox(height: 12),
+            ],
+
+            TextFormField(
+              controller: _emailCtrl,
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              decoration: _dec('Email', Icons.mail_outline_rounded),
+              validator: (v) {
+                if (v == null || v.trim().isEmpty) return context.tr('enter_your_email_error');
+                if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v.trim())) return context.tr('enter_valid_email_error');
+                return null;
+              },
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _passwordCtrl,
+              obscureText: obscurePassword,
+              decoration: _dec('Password', Icons.lock_rounded,
+                  suffix: _eye(obscurePassword, () => setState(() => obscurePassword = !obscurePassword))),
+              validator: (v) => (v == null || v.length < 6) ? context.tr('password_min_length_error') : null,
+            ),
+
+            if (!isLogin) ...[
+              const SizedBox(height: 12),
               TextFormField(
-                controller: _passwordCtrl,
-                obscureText: obscurePassword,
-                decoration: _dec('Password', Icons.lock_rounded,
-                    suffix: _eye(obscurePassword, () => setState(() => obscurePassword = !obscurePassword))),
-                validator: (v) => (v == null || v.length < 6) ? context.tr('password_min_length_error') : null,
+                controller: _confirmCtrl,
+                obscureText: obscureConfirm,
+                decoration: _dec('Confirm Password', Icons.lock_rounded,
+                    suffix: _eye(obscureConfirm, () => setState(() => obscureConfirm = !obscureConfirm))),
+                validator: (v) => v != _passwordCtrl.text ? 'Passwords do not match' : null,
               ),
             ],
 
@@ -283,6 +303,10 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ] else ...[
               const SizedBox(height: 18),
+              AppAuthButton(label: 'Sign Up', loading: loading, onPressed: _submitEmailAuth),
+              const SizedBox(height: 14),
+              const Center(child: Text('OR', style: TextStyle(color: _hintColor, fontSize: 12, fontWeight: FontWeight.w700))),
+              const SizedBox(height: 12),
               _googleButton(),
             ],
             if (slowServerHint != null) ...[

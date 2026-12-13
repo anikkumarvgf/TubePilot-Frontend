@@ -1,7 +1,5 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'brand_icons.dart';
 import 'app_decor.dart';
 import 'app_nav.dart';
 import 'offer_video.dart';
@@ -10,7 +8,6 @@ import 'offer_video.dart';
 ///
 ///  * [AppPopupShell]               -> card jisme koi bhi popup ka content daalo
 ///  * [showWelcomePopup]            -> "Welcome to TubePilot" popup
-///  * [showConnectYoutubePopup]     -> "Connect Your YouTube Channel" popup
 ///  * [showSubscriptionOfferPopup]  -> Rs1 payment popup
 ///
 /// NEW-USER FLOW (signup ke baad, is order mein, har step tabhi jab pichla complete):
@@ -214,39 +211,23 @@ class _IconCircle extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Welcome popup (3rd and last step of the new-user flow)
 // ---------------------------------------------------------------------------
-Future<void> showWelcomePopup(BuildContext context) {
+Future<void> showWelcomePopup(BuildContext context, {required String channelTitle}) {
   return showDialog<void>(
     context: context,
     barrierDismissible: true,
     barrierColor: Colors.black54,
-    builder: (_) => const _WelcomeDialog(),
+    builder: (_) => _WelcomeDialog(channelTitle: channelTitle),
   );
 }
 
 class _WelcomeDialog extends StatefulWidget {
-  const _WelcomeDialog();
+  final String channelTitle;
+  const _WelcomeDialog({required this.channelTitle});
   @override
   State<_WelcomeDialog> createState() => _WelcomeDialogState();
 }
 
 class _WelcomeDialogState extends State<_WelcomeDialog> {
-  Timer? _auto;
-
-  @override
-  void initState() {
-    super.initState();
-    // stays on screen for 4 seconds, then closes by itself (X / Let's Go close it earlier)
-    _auto = Timer(const Duration(seconds: 4), () {
-      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
-    });
-  }
-
-  @override
-  void dispose() {
-    _auto?.cancel();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     const features = <(IconData, String)>[
@@ -295,13 +276,13 @@ class _WelcomeDialogState extends State<_WelcomeDialog> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Congratulations on joining TubePilot!',
+            'Welcome to TubePilot 👋',
             textAlign: TextAlign.center,
             style: TextStyle(color: UiColors.purpleDark, fontSize: 16, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 3),
-          const Text(
-            "Let's make your YouTube journey bigger.",
+          Text(
+            'Your channel is connected: ${widget.channelTitle}',
             textAlign: TextAlign.center,
             style: TextStyle(color: UiColors.textDim, fontSize: 14, height: 1.3),
           ),
@@ -336,152 +317,6 @@ class _WelcomeDialogState extends State<_WelcomeDialog> {
           ),
           const SizedBox(height: 18),
           AppButton(label: "Let's Go", trailing: Icons.arrow_forward_rounded, onTap: () => Navigator.of(context).pop()),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Connect YouTube popup (short)
-// ---------------------------------------------------------------------------
-/// true = user ne "Connect" dabaya. Connect ka asli kaam (OAuth URL kholna)
-/// jahan se call karte ho wahin karo: `if (await showConnectYoutubePopup(context)) { ... }`
-Future<bool> showConnectYoutubePopup(
-  BuildContext context, {
-  String title = 'Connect Your YouTube Channel',
-  String subtitle = 'Get your uploaded videos and optimize them with AI.',
-  String buttonLabel = 'Connect YouTube Channel',
-}) async {
-  final r = await showDialog<bool>(
-    context: context,
-    barrierColor: Colors.black54,
-    builder: (_) => ConnectYoutubeDialog(title: title, subtitle: subtitle, buttonLabel: buttonLabel),
-  );
-  return r == true;
-}
-
-class ConnectYoutubeDialog extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final String buttonLabel;
-  const ConnectYoutubeDialog({
-    super.key,
-    this.title = 'Connect Your YouTube Channel',
-    this.subtitle = 'Get your uploaded videos and optimize them with AI.',
-    this.buttonLabel = 'Connect YouTube Channel',
-  });
-
-  Widget _row(IconData icon, String t, String s) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          _IconCircle(icon: icon, size: 34, iconSize: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: UiColors.purpleDark, fontSize: 12.5, fontWeight: FontWeight.w800)),
-                Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: UiColors.textDim, fontSize: 11)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AppPopupShell(
-      onClose: () => Navigator.of(context).pop(false),
-      padding: const EdgeInsets.fromLTRB(24, 30, 24, 18),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 120,
-            height: 84,
-            child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  width: 104,
-                  height: 72,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: UiColors.cardBorder),
-                    boxShadow: [BoxShadow(color: UiColors.purpleDark.withValues(alpha: 0.10), blurRadius: 10, offset: const Offset(0, 4))],
-                  ),
-                  child: const YoutubeIcon(size: 46),
-                ),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(colors: [UiColors.purple, UiColors.purpleDark]),
-                                          ),
-                    child: const Icon(Icons.link_rounded, color: Colors.white, size: 16),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: UiColors.purpleDark, fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.3),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: UiColors.textDim, fontSize: 12.5, height: 1.3),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.55),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: UiColors.cardBorder.withValues(alpha: 0.6)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _row(Icons.video_library_rounded, 'Access your uploaded videos', 'Pick videos right from your channel'),
-                _row(Icons.auto_awesome_rounded, 'AI-powered SEO analysis', 'Instant scores and suggestions'),
-                _row(Icons.trending_up_rounded, 'Boost your reach', 'Better metadata = more views'),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          AppButton(
-            label: buttonLabel,
-            trailing: Icons.chevron_right_rounded,
-            leading: const YoutubeIcon(size: 20),
-            onTap: () => Navigator.of(context).pop(true),
-          ),
-          const SizedBox(height: 8),
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.verified_user_outlined, size: 13, color: UiColors.textDim),
-              SizedBox(width: 5),
-              Text('Secure & Read Only Access', style: TextStyle(color: UiColors.textDim, fontSize: 10.5)),
-            ],
-          ),
         ],
       ),
     );
@@ -703,7 +538,7 @@ class _SubscriptionOfferDialog extends StatelessWidget {
                               FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text(
-                                  monthly ? 'Enjoying TubePilot?' : 'Start for just \u20b9$intro',
+                                  monthly ? 'More uploads for your channel' : 'Start for just \u20b9$intro',
                                   maxLines: 1,
                                   style: const TextStyle(color: UiColors.purpleDark, fontSize: 26, fontWeight: FontWeight.w800),
                                 ),

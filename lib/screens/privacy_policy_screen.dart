@@ -126,22 +126,12 @@ class PrivacyPolicyScreen extends StatelessWidget {
     _Sub(
       heading: '1.1 — YouTube Data API v3 (Google OAuth 2.0)',
       paragraphs: [
-        'When you tap "Connect YouTube" in your Profile, the app opens Google\'s own OAuth 2.0 consent screen in your device\'s browser or a '
-            'secure in-app browser tab — never inside a form the app itself controls, so your Google password is never seen, handled, or stored '
-            'by Tube Pilot at any point. This follows the OAuth 2.0 "Authorization Code" flow, the same pattern Google requires of every '
-            'third-party app that publishes video on a user\'s behalf.',
-        'The specific scopes requested are: youtube.upload (permission to upload videos to your channel), youtube.readonly (permission to read '
-            'your channel\'s public statistics — subscriber count, video list — for the dashboard and Channel Audit tool), and youtube (general '
-            'channel management, used only for actions you explicitly trigger, such as scheduling or updating a video\'s metadata). Tube Pilot '
-            'never requests permission to delete your channel, manage other users, or access YouTube Analytics data beyond what you can already '
-            'see on your own channel.',
-        'Once you approve, Google redirects back to the app with a short-lived authorization code — not your password, not a long-lived token. '
-            'Our backend immediately exchanges that code, server-side, for an access token and a refresh token directly with Google\'s token '
-            'endpoint. This exchange happens entirely on our servers over an encrypted (TLS 1.2+) connection; the authorization code is never '
-            'logged in plaintext and is discarded immediately after exchange, since it cannot be reused.',
-        'The access token is what the backend actually uses to call the YouTube Data API on your behalf when you tap "Publish" or "Schedule" — '
-            'it is short-lived by Google\'s design (typically ~1 hour) and is never exposed to, or stored on, your device. Only the backend holds '
-            'it, and only for the duration needed to complete your requested action.',
+        'When you tap "Connect YouTube", Google Sign-In opens its native account chooser and consent flow inside the app. TubePilot never sees, '
+          'handles, or stores your Google password.',
+        'TubePilot requests only youtube.upload (upload videos when you approve) and youtube.readonly (read your channel name, subscriber count, '
+          'and video list). It does not request Gmail, Drive, or other YouTube scopes.',
+        'After you approve, the app sends the YouTube access token to TubePilot over an encrypted connection so the backend can save the channel '
+          'connection and perform the actions you request. The token is not your password.',
       ],
     ),
     _Sub(

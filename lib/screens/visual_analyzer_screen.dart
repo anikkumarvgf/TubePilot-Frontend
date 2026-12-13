@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../providers/language_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
@@ -7,6 +6,7 @@ import '../widgets/common.dart';
 import '../widgets/app_brand_background.dart';
 import '../widgets/competitor_widgets.dart' show fmtCount, timeAgo;
 import 'thumbnail_analysis_screen.dart';
+import 'channel_connect_screen.dart';
 
 /// Visual Analyzer - step 1: pick one of your channel videos (UPDATE20).
 /// Self-contained list: All Videos / Shorts tabs + the user's REAL videos
@@ -58,13 +58,10 @@ class _VisualAnalyzerScreenState extends State<VisualAnalyzerScreen> {
   }
 
   Future<void> _reconnect() async {
-    try {
-      final res = await ApiService.instance.getYoutubeOAuthUrl();
-      final url = (res['url'] ?? '').toString();
-      if (url.isNotEmpty) await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    } catch (e) {
-      if (mounted) showApiError(context, e);
-    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const ChannelConnectScreen(isFirstTime: false),
+    ));
+    if (mounted) _load();
   }
 
   // Newest first, filtered by the All / Shorts tab.

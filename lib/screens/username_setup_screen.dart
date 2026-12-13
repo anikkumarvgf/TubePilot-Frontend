@@ -8,9 +8,8 @@ import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/custom_dropdown.dart';
 import '../widgets/app_brand_background.dart';
-import '../widgets/app_decor.dart';
-import '../services/payment_gate.dart';
 import 'dashboard_screen.dart';
+import 'channel_connect_screen.dart';
 
 
 // Country list for the mobile field (flag, name, ISO code, dial code). Auto-selected from the phone's region.
@@ -109,7 +108,8 @@ String? _checkMobile(_Country c, String typed, void Function(String) error) {
 }
 
 class UsernameSetupScreen extends StatefulWidget {
-  const UsernameSetupScreen({super.key});
+  final bool freshSignup;
+  const UsernameSetupScreen({super.key, this.freshSignup = false});
   @override
   State<UsernameSetupScreen> createState() => _UsernameSetupScreenState();
 }
@@ -313,12 +313,10 @@ class _UsernameSetupScreenState extends State<UsernameSetupScreen> {
       await ApiService.instance.saveMobile(mobile, isWhatsapp: _isWhatsapp);
       await context.read<AuthProvider>().setupUsername(username: username, language: _language);
       if (!mounted) return;
-      // Rs1 screen opens FIRST, before the dashboard is ever visible.
-      await PaymentGate.instance.showOfferAtSignup(context);
-      if (!mounted) return;
-      // Rs1 -> Referral -> Connect -> Welcome: ALL of these now come from the Dashboard
-      // (the referral popup used to open here, i.e. BEFORE the Rs1 popup).
-      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const DashboardScreen(freshSignup: true)));
+        final next = widget.freshSignup
+          ? const ChannelConnectScreen(isFirstTime: true)
+          : const DashboardScreen();
+        Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => next));
     } catch (e) {
       if (mounted) showApiError(context, e);
     } finally {

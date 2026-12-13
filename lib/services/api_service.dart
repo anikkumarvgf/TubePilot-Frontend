@@ -273,9 +273,9 @@ class ApiService {
   Future<Map<String, dynamic>> dashboard() => _request('/dashboard');
 
   // ---------------- YouTube (backend/routes/youtube.js) ----------------
-  // ------ GET /api/youtube/oauth/url ------ //
-  Future<Map<String, dynamic>> getYoutubeOAuthUrl() =>
-      _request('/youtube/oauth/url?platform=mobile');
+    // ------ POST /api/youtube/connect ------ //
+    Future<Map<String, dynamic>> connectYoutube(String accessToken) =>
+      _request('/youtube/connect', method: 'POST', body: {'accessToken': accessToken});
   // ------ GET /api/youtube/channel ------ //
   Future<Map<String, dynamic>> getYoutubeChannel() =>
       _request('/youtube/channel');
@@ -733,26 +733,6 @@ class ApiService {
   // ---------------- Analytics ----------------
   // ------ GET /api/analytics ------ //
   Future<Map<String, dynamic>> getAnalytics() => _request('/analytics');
-
-  // ---------------- Ratings (Rate Us) ----------------
-  // ------ GET /api/ratings/status ------ //
-  Future<Map<String, dynamic>> getRatingStatus() => _request('/ratings/status');
-  // ------ GET /api/ratings/suggest ------ //
-  Future<Map<String, dynamic>> suggestRatingReview(int stars) =>
-      _request('/ratings/suggest?stars=$stars');
-  // ------ POST /api/ratings ------ //
-  Future<Map<String, dynamic>> submitRating(
-          {required int stars,
-          required String reviewText,
-          required String email}) =>
-      _request('/ratings',
-          method: 'POST',
-          body: {'stars': stars, 'reviewText': reviewText, 'email': email});
-  // ------ POST /api/ratings/dismiss ------ //
-  Future<Map<String, dynamic>> dismissRating() =>
-      _request('/ratings/dismiss', method: 'POST');
-  // ------ GET /api/ratings/mine ------ //
-  Future<Map<String, dynamic>> getMyRating() => _request('/ratings/mine');
 
   // ---------------- Admin ----------------
   // ------ GET /api/admin/ratings ------ //

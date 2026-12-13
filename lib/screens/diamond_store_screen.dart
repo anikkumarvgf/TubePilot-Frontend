@@ -46,10 +46,26 @@ class _DiamondStoreScreenState extends State<DiamondStoreScreen> {
       debugPrint('[Diamond] packages loaded: ${pkgRes['packages']?.length}');
       setState(() {
         packages = [
-          {'diamonds': 99, 'priceINR': 10, 'features': const []},
-          {'diamonds': 299, 'priceINR': 25, 'features': const []},
-          {'diamonds': 599, 'priceINR': 45, 'features': const []},
-          {'diamonds': 799, 'priceINR': 55, 'features': const []},
+          {
+            'diamonds': 99,
+            'priceINR': 10,
+            'features': const ['10 Video Uploads', 'AI Title Generation', 'AI Description', 'AI Hashtags', '1 Thumbnail Prompt', 'Video SEO Optimizer'],
+          },
+          {
+            'diamonds': 299,
+            'priceINR': 25,
+            'features': const ['30 Video Uploads', 'AI Title Generation', 'AI Description', 'AI Hashtags', '5 Thumbnail Prompts', 'Video SEO Optimizer'],
+          },
+          {
+            'diamonds': 599,
+            'priceINR': 45,
+            'features': const ['60 Video Uploads', 'AI Title Generation', 'AI Description', 'AI Hashtags', '10 Thumbnail Prompts', 'Video SEO Optimizer', 'Channel SEO Score', 'Competitor Analysis Basic'],
+          },
+          {
+            'diamonds': 799,
+            'priceINR': 55,
+            'features': const ['60 Video Uploads', 'AI Title Generation', 'AI Description', 'AI Hashtags', '20 Thumbnail Prompts', 'Video SEO Optimizer', 'Channel SEO Score', 'Competitor Analysis Advance'],
+          },
         ];
         balance = pkgRes['currentBalance'] ?? 0;
       });
@@ -192,7 +208,7 @@ class _DiamondStoreScreenState extends State<DiamondStoreScreen> {
     final diamonds = p['diamonds'] as int;
     final price = (p['priceINR'] as num).toDouble();
     final isPaying = _payingDiamonds == diamonds;
-    final perRupee = price > 0 ? (diamonds / price) : 0;
+    final features = (p['features'] as List?)?.cast<String>() ?? const <String>[];
 
     String? badgeText;
     Color? badgeColor;
@@ -246,31 +262,30 @@ class _DiamondStoreScreenState extends State<DiamondStoreScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '$diamonds Credits',
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5),
+                          '₹${price.toStringAsFixed(0)}',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20),
                         ),
                         const SizedBox(height: 2),
-                        Text('₹${p['priceINR']}', style: TextStyle(color: context.surfaces.textDim, fontSize: 12.5)),
+                        Text('$diamonds Diamonds', style: TextStyle(color: context.surfaces.textDim, fontSize: 12.5)),
                       ],
                     ),
                   ),
-                  if (perRupee > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(color: context.surfaces.card2, borderRadius: BorderRadius.circular(999)),
-                      child: Text(
-                        '${perRupee.toStringAsFixed(1)} Credits per ₹1',
-                        style: TextStyle(color: context.surfaces.textDim, fontSize: 10.5, fontStyle: FontStyle.italic),
-                      ),
-                    ),
                 ],
               ),
               const SizedBox(height: 14),
               Container(height: 1, color: context.surfaces.border),
               const SizedBox(height: 12),
-              Text(
-                'Credits can be used for video uploads, AI titles, descriptions, hashtags, thumbnail prompts, SEO and competitor analysis.',
-                style: TextStyle(color: context.surfaces.textDim, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.2),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: features
+                    .map((feature) => Padding(
+                          padding: const EdgeInsets.only(bottom: 5),
+                          child: Text(
+                            '• $feature',
+                            style: TextStyle(color: context.surfaces.textDim, fontSize: 12.5, height: 1.25),
+                          ),
+                        ))
+                    .toList(),
               ),
               Row(
                 children: [
