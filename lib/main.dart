@@ -29,28 +29,38 @@ const String oneSignalAppId = '205c5c05-ad00-4e06-a8f4-d7ff9245ccfd';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // ⚠️ NEW: edge-to-edge + transparent system bars. Phone chahe gesture navigation pe ho
-  // ya 3-button navigation pe, app ek hi tarah se behave karti hai; neeche ki jagah
-  // MaterialApp.builder (niche) sambhalta hai.
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
-    systemNavigationBarColor: Colors.transparent,
-    systemNavigationBarDividerColor: Colors.transparent,
-    systemNavigationBarIconBrightness: Brightness.dark,
-    systemNavigationBarContrastEnforced: false,
-  ));
+  try {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge)
+        .timeout(const Duration(seconds: 3));
+  } catch (error) {
+    debugPrint('[Startup] edge-to-edge mode unavailable: $error');
+  }
+  try {
+    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.dark,
+      systemNavigationBarContrastEnforced: false,
+    ));
+  } catch (error) {
+    debugPrint('[Startup] system bar styling unavailable: $error');
+  }
 
   // Keep only the FAST local read (SharedPreferences) before runApp().
   // Slow Firebase/OneSignal init runs after runApp() so it never blocks
   // the first Flutter frame.
   final languageProvider = LanguageProvider();
-  await languageProvider.loadSaved();
+  try {
+    await languageProvider.loadSaved().timeout(const Duration(seconds: 3));
+  } catch (error) {
+    debugPrint('[Startup] saved language unavailable; using English: $error');
+  }
 
   runApp(TubePilotApp(languageProvider: languageProvider));
 
-  _initBackgroundServices();
+  unawaited(_initBackgroundServices());
 }
 
 Future<void> _initBackgroundServices() async {
@@ -65,7 +75,10 @@ Future<void> _initBackgroundServices() async {
 
   try {
     OneSignal.initialize(oneSignalAppId);
-    OneSignal.Notifications.requestPermission(true);
+    unawaited(OneSignal.Notifications.requestPermission(true).catchError((error) {
+      debugPrint('[Startup] OneSignal permission request failed: $error');
+      return false;
+    }));
   } catch (e) {
     debugPrint('⚠️ OneSignal init failed/skipped, continuing without diamond-alert push: $e');
   }

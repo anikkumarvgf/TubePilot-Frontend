@@ -18,8 +18,13 @@ class StorageService {
   static const _diamondBalanceKey = 'tp_protected_diamond_balance';
   static const _diamondBalanceHashKey = 'tp_protected_diamond_hash';
 
-  static Future<String?> getAccessToken() =>
-      _secureStorage.read(key: _accessTokenKey);
+  static Future<String?> getAccessToken() async {
+    try {
+      return await _secureStorage.read(key: _accessTokenKey);
+    } catch (_) {
+      return null;
+    }
+  }
 
   static Future<void> setAccessToken(String token) =>
       _secureStorage.write(key: _accessTokenKey, value: token);
@@ -36,8 +41,12 @@ class StorageService {
   }
 
   static Future<bool> isOnboarded() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_onboardedKey) ?? false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_onboardedKey) ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<void> setOnboarded() async {

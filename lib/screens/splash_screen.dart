@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
@@ -57,18 +58,27 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   Future<void> _decideNextScreen() async {
     final auth = context.read<AuthProvider>();
-    await Future.wait([
-      auth.loadSession(),
-      _askPermissions(), // "Allow" popups come HERE, on the splash screen
-      Future.delayed(_minSplashDuration),
-    ]);
+    unawaited(_askPermissions());
+    try {
+      await Future.wait([
+        auth.loadSession().timeout(const Duration(seconds: 12)),
+        Future.delayed(_minSplashDuration),
+      ]);
+    } catch (error) {
+      debugPrint('[Startup] session restore did not complete; continuing signed out: $error');
+    }
     if (!mounted) return;
     Widget next;
     if (auth.isLoggedIn) {
       next = const DashboardScreen();
-      PushService.initAfterLogin();
+      unawaited(PushService.initAfterLogin());
     } else {
-      final onboarded = await StorageService.isOnboarded();
+      var onboarded = false;
+      try {
+        onboarded = await StorageService.isOnboarded().timeout(const Duration(seconds: 3));
+      } catch (error) {
+        debugPrint('[Startup] onboarding preference unavailable; showing welcome: $error');
+      }
       next = onboarded ? const LoginScreen() : const OnboardingScreen();
     }
     if (!mounted) return;

@@ -36,21 +36,26 @@ class AuthProvider extends ChangeNotifier {
   Future<void> loadSession() async {
     _loading = true;
     notifyListeners();
-    final token = await StorageService.getAccessToken();
-    if (token == null) {
+    try {
+      final token = await StorageService.getAccessToken();
+      if (token == null) return;
+      try {
+        final res = await _api.me().timeout(const Duration(seconds: 10));
+        _user = res['user'];
+      } catch (error) {
+        debugPrint('[Startup] session restore failed; showing signed-out app: $error');
+        _user = null;
+        try {
+          await StorageService.clearTokens();
+        } catch (_) {}
+      }
+    } catch (error) {
+      debugPrint('[Startup] secure session unavailable; showing signed-out app: $error');
+      _user = null;
+    } finally {
       _loading = false;
       notifyListeners();
-      return;
     }
-    try {
-      final res = await _api.me();
-      _user = res['user'];
-    } catch (_) {
-      await StorageService.clearTokens();
-      _user = null;
-    }
-    _loading = false;
-    notifyListeners();
   }
 
   Future<void> _saveSessionFromAuthResponse(Map<String, dynamic> res) async {
